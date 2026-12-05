@@ -8,7 +8,7 @@
   "themeColor": "#0B0F14",
   "navigationColor": "#0B0F14",
   "backgroundColor": "#0B0F14",
-  "startUrl": "/",
+  "startUrl": "/?play=1",
   "iconUrl": "https://league.vigileongh.com/icon-512.png",
   "maskableIconUrl": "https://league.vigileongh.com/icon-maskable-512.png",
   "webManifestUrl": "https://league.vigileongh.com/manifest.json",
