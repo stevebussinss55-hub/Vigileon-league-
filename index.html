@@ -9641,16 +9641,26 @@ async function confirmTournamentEntry(tournamentId, reference, feeGHS, isTestEnt
     const userDoc = await db.collection('users').doc(currentUser.uid).get();
     const gamertag = (userDoc.exists && userDoc.data().gamertag) || currentUser.email;
     const entryRef = db.collection('tournamentEntries').doc(tournamentId + '_' + currentUser.uid);
-    await entryRef.create({
-      tournamentId: tournamentId,
-      userId: currentUser.uid,
-      userEmail: currentUser.email,
-      gamertag: gamertag,
-      amountGHS: isTestEntry ? 0 : parseFloat(feeGHS),
-      reference: reference,
-      isTestEntry: !!isTestEntry,
-      prizePaid: false,
-      paidAt: firebase.firestore.FieldValue.serverTimestamp()
+    // This SDK version has no entryRef.create(), so the write is done in a transaction that
+    // refuses to overwrite an existing entry (same guarantee as create()).
+    await db.runTransaction(async (t)=>{
+      const existing = await t.get(entryRef);
+      if(existing.exists){
+        const dup = new Error('You are already entered in this tournament.');
+        dup.code = 'already-exists';
+        throw dup;
+      }
+      t.set(entryRef, {
+        tournamentId: tournamentId,
+        userId: currentUser.uid,
+        userEmail: currentUser.email,
+        gamertag: gamertag,
+        amountGHS: isTestEntry ? 0 : parseFloat(feeGHS),
+        reference: reference,
+        isTestEntry: !!isTestEntry,
+        prizePaid: false,
+        paidAt: firebase.firestore.FieldValue.serverTimestamp()
+      });
     });
     entrySaved = true;
     // If several players filled the last place at the same moment, the extra entry is removed
