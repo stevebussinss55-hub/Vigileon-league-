@@ -9239,7 +9239,7 @@ async function loadTournaments(){
         <button class="ghost" onclick="toggleAnnouncements('${id}')">📰 News</button>
         <button class="ghost" onclick="togglePredictions('${id}')">🔮 Predict</button>
         ${t.bracket ? `<button class="ghost" onclick="toggleBracket('${id}')">View bracket</button>` : ''}
-        ${isAdmin && !t.bracket && entryCount >= 2 ? `<button class="ghost" style="color:var(--cyan);border-color:var(--cyan);" onclick="generateBracket('${id}')">Generate bracket now (override)</button>` : ''}
+        ${isAdmin && entryCount >= 2 ? `<button class="ghost" style="color:var(--cyan);border-color:var(--cyan);" onclick="generateBracket('${id}')">${t.bracket ? 'Rebuild bracket with all entries' : 'Generate bracket now (override)'}</button>` : ''}
         ${isAdmin ? `<button class="ghost" onclick="startEditTournamentFromCache('${id}')">Edit</button>` : ''}
         ${isAdmin ? `<button class="ghost" onclick="vlOpenEntries('${id}')">Entries</button>` : ''}
         ${isAdmin && !closed ? `<button class="ghost" onclick="closeTournament('${id}')">Close tournament</button>` : ''}
@@ -9296,6 +9296,12 @@ async function generateBracket(tournamentId){
   while(bracketSize < size) bracketSize *= 2;
   const numByes = bracketSize - size;
 
+  // A bracket that already exists is rebuilt from every current entry. That clears its results,
+  // so ask for a separate, clearer confirmation first.
+  const bracketExists = !!((await db.collection('tournaments').doc(tournamentId).get()).data() || {}).bracket;
+  if(bracketExists){
+    if(!(await vlConfirm('A bracket already exists. Rebuilding it uses all ' + size + ' current entries, re-seeds them at random, and clears every result in the current bracket. Rebuild it?'))) return;
+  } else
   if(!(await vlConfirm('This normally happens automatically once the tournament is full or its start time passes — use this only if you want to force it early. Generate the bracket now? This randomly pairs all ' + size + ' joined players' + (numByes ? ' (with ' + numByes + ' random bye' + (numByes>1?'s':'') + ' since ' + size + " isn't a power of two — a bye means that player automatically advances to round 2 with no opponent)" : '') + '. It cannot be un-generated, only replaced by generating again (which reshuffles everyone).'))) return;
 
   const padded = players.slice();
@@ -9871,7 +9877,12 @@ async function renderPredictionsPanel(tournamentId){
 
   let html = '';
 
-  if(t.winnerUid){
+  // Predictions stay open after a winner is declared only while the start time is still ahead.
+  // Editing the start time to a future date reopens them. With no winner, they are open as before.
+  const startMs = t.startsAt ? new Date(t.startsAt).getTime() : 0;
+  const predictionsOpen = !t.winnerUid || (startMs > 0 && Date.now() < startMs);
+
+  if(t.winnerUid && !predictionsOpen){
     // Results are in — show the winner and score every prediction against it.
     const correct = predictions.filter(p=> p.predictedWinnerUid === t.winnerUid);
     html += `<div class="card" style="margin-bottom:10px;text-align:center;">
@@ -9892,6 +9903,9 @@ async function renderPredictionsPanel(tournamentId){
     }
   } else {
     // No winner yet — admins can declare one; everyone else can pick/change their prediction.
+    if(t.winnerUid){
+      html += `<div class="card" style="margin-bottom:10px;text-align:center;font-size:13px;color:var(--muted);">Winner declared so far: <b>${escapeHtml(t.winnerName||'')}</b>. Predictions are open until the start time.</div>`;
+    }
     if(isAdmin){
       html += `<div class="card" style="margin-bottom:10px;">
         <label>Declare tournament winner</label>
