@@ -1034,6 +1034,37 @@ html.play-mode .hero-cta button[onclick*="challenges"]{display:none !important;}
 <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-7844390305288458"
      crossorigin="anonymous"></script>
 <meta name="google-adsense-account" content="ca-pub-7844390305288458">
+<style id="vl-polish-css">
+/* ---- Polish layer: toasts, confirm dialog, back navigation ---- */
+#vlBackBar{display:flex;align-items:center;gap:10px;padding:8px 16px;margin:0 0 6px;border-bottom:1px solid var(--line,#243041);}
+#vlBackBar[hidden]{display:none;}
+#vlBackBtn{background:none;border:0;padding:6px 4px;color:var(--lime,#C8FF3D);font:600 14px/1.2 'Inter',system-ui,sans-serif;cursor:pointer;border-radius:8px;}
+#vlBackBtn:hover{text-decoration:underline;}
+#vlBackBtn:focus-visible{outline:2px solid var(--cyan,#34E6D8);outline-offset:2px;}
+#vlToasts{position:fixed;left:50%;transform:translateX(-50%);bottom:max(20px,env(safe-area-inset-bottom));z-index:100000;display:flex;flex-direction:column;gap:8px;width:min(92vw,420px);pointer-events:none;}
+.vl-toast{pointer-events:auto;background:#182230;color:#E8EEF5;border-left:4px solid #34E6D8;border-radius:10px;padding:12px 14px;font:500 14px/1.45 'Inter',system-ui,sans-serif;box-shadow:0 10px 28px rgba(0,0,0,.35);opacity:0;transform:translateY(8px);transition:opacity .25s ease,transform .25s ease;}
+.vl-toast.show{opacity:1;transform:none;}
+.vl-toast.vl-error{border-left-color:#FF6B6B;}
+.vl-toast.vl-success{border-left-color:#C8FF3D;}
+.vl-modal-wrap{position:fixed;inset:0;background:rgba(5,8,12,.6);display:flex;align-items:center;justify-content:center;padding:20px;z-index:100001;opacity:0;transition:opacity .2s ease;}
+.vl-modal-wrap.show{opacity:1;}
+.vl-modal{background:#121A24;color:#E8EEF5;border:1px solid #243041;border-radius:14px;padding:22px;max-width:380px;width:100%;box-shadow:0 18px 44px rgba(0,0,0,.45);font-family:'Inter',system-ui,sans-serif;}
+.vl-modal p{margin:0 0 18px;font-size:15px;line-height:1.5;}
+.vl-modal-actions{display:flex;gap:10px;justify-content:flex-end;}
+.vl-modal-actions button{font:600 14px/1 'Inter',system-ui,sans-serif;padding:11px 16px;border-radius:10px;cursor:pointer;border:1px solid #334155;background:transparent;color:#E8EEF5;}
+.vl-modal-actions .vl-btn-primary{background:#C8FF3D;border-color:#C8FF3D;color:#0B0F14;}
+.vl-modal-actions button:focus-visible{outline:2px solid #34E6D8;outline-offset:2px;}
+</style>
+<style id="vl-admin-css">
+/* ---- Admin tabs ---- */
+.vl-admin-tabs{position:sticky;top:0;z-index:20;display:flex;gap:8px;overflow-x:auto;padding:10px 0 12px;margin:0 0 14px;background:var(--bg,#0B0F14);border-bottom:1px solid var(--line,#243041);-webkit-overflow-scrolling:touch;}
+.vl-admin-tabs button{flex:0 0 auto;border:1px solid var(--line,#243041);background:var(--panel-2,#182230);color:var(--text,#E8EEF5);padding:8px 14px;border-radius:999px;font:600 13px/1 'Inter',system-ui,sans-serif;cursor:pointer;white-space:nowrap;}
+.vl-admin-tabs button[aria-selected="true"]{background:var(--lime,#C8FF3D);border-color:var(--lime,#C8FF3D);color:#0B0F14;}
+.vl-admin-tabs button.vl-danger-tab{color:var(--danger,#FF6B6B);}
+.vl-admin-tabs button.vl-danger-tab[aria-selected="true"]{background:var(--danger,#FF6B6B);border-color:var(--danger,#FF6B6B);color:#fff;}
+.vl-admin-tabs button:focus-visible{outline:2px solid var(--cyan,#34E6D8);outline-offset:2px;}
+.vl-admin-group[hidden]{display:none;}
+</style>
 </head>
 <body>
 <script>
@@ -1112,6 +1143,7 @@ html.play-mode .hero-cta button[onclick*="challenges"]{display:none !important;}
     </div>
   </div>
 </header>
+<div id="vlBackBar" hidden><button type="button" id="vlBackBtn">← Back</button><span id="vlBackLabel" style="font-size:13px;color:var(--muted);"></span></div>
 <div id="navOverlay"></div>
 <aside id="sideMenu" aria-label="Site menu">
   <div class="sm-head">
@@ -1121,7 +1153,7 @@ html.play-mode .hero-cta button[onclick*="challenges"]{display:none !important;}
   <nav id="nav">
     <div class="nav-group">Play</div>
     <button data-view="leaderboard" class="active"><span class="nav-ico">🏠</span><span class="nav-label">Home</span></button>
-    <button data-view="tournaments"><span class="nav-ico">🎮</span><span class="nav-label">Tournaments</span></button>
+    <button data-view="tournaments"><span class="nav-ico">🎮</span><span class="nav-label">Tournaments</span><span id="tournamentsNavBadge" class="nav-badge" style="display:none;">0</span></button>
     <button data-view="challenges"><span class="nav-ico">⚔️</span><span class="nav-label">1v1 Challenges</span><span id="challengesNavBadge" class="nav-badge" style="display:none;"></span></button>
     <button data-view="clans"><span class="nav-ico">🛡️</span><span class="nav-label">Clans</span></button>
     <button data-view="streams"><span class="nav-ico">📺</span><span class="nav-label">Streams</span></button>
@@ -3147,7 +3179,7 @@ async function markReportReviewed(id){
 }
 
 async function deleteReport(id){
-  if(!confirm('Delete this report? This cannot be undone.')) return;
+  if(!(await vlConfirm('Delete this report? This cannot be undone.'))) return;
   try{
     await db.collection('reports').doc(id).delete();
     loadReportsAdmin();
@@ -3284,7 +3316,7 @@ async function setAnnouncementActive(id, active){
 }
 
 async function deleteAnnouncement(id){
-  if(!confirm('Delete this announcement permanently?')) return;
+  if(!(await vlConfirm('Delete this announcement permanently?'))) return;
   try{
     await db.collection('announcements').doc(id).delete();
     loadAnnouncementsAdmin();
@@ -3356,7 +3388,7 @@ document.getElementById('addAdminBtn').addEventListener('click', async ()=>{
 });
 
 async function removeAdmin(email){
-  if(!confirm('Remove admin access for ' + email + '? They will lose all admin permissions immediately.')) return;
+  if(!(await vlConfirm('Remove admin access for ' + email + '? They will lose all admin permissions immediately.'))) return;
   try{
     await db.collection('admins').doc(email).delete();
     loadAdminList();
@@ -5809,7 +5841,7 @@ document.getElementById('saveStakeLimitBtn').addEventListener('click', async ()=
 });
 
 async function startSelfExclusion(hours, label){
-  if(!confirm('Lock yourself out for ' + label + '? You will NOT be able to join any new challenges, tournaments, or Quick Match until this expires — this cannot be cancelled early, not by you, not by the admin. Continue?')) return;
+  if(!(await vlConfirm('Lock yourself out for ' + label + '? You will NOT be able to join any new challenges, tournaments, or Quick Match until this expires — this cannot be cancelled early, not by you, not by the admin. Continue?'))) return;
   try{
     const until = new Date(Date.now() + hours*60*60*1000);
     await db.collection('users').doc(currentUser.uid).set({
@@ -6255,7 +6287,7 @@ async function loadTicketsAdmin(){
 }
 
 async function deleteFeedback(id){
-  if(!confirm('Delete this feedback? This cannot be undone.')) return;
+  if(!(await vlConfirm('Delete this feedback? This cannot be undone.'))) return;
   try{
     await db.collection('feedback').doc(id).delete();
     loadFeedbackAdmin();
@@ -6267,7 +6299,7 @@ async function deleteFeedback(id){
 async function clearAllFeedback(){
   const snap = await db.collection('feedback').get();
   if(snap.empty){ alert('There is no feedback to clear.'); return; }
-  if(!confirm('Delete ALL ' + snap.size + ' feedback entries? This cannot be undone.')) return;
+  if(!(await vlConfirm('Delete ALL ' + snap.size + ' feedback entries? This cannot be undone.'))) return;
   try{
     const batch = db.batch();
     snap.forEach(doc=> batch.delete(doc.ref));
@@ -6455,7 +6487,7 @@ async function loadWithdrawalsAdmin(){
 }
 
 async function markWithdrawalPaid(id){
-  if(!confirm('Confirm you have already sent this payment via Mobile Money?')) return;
+  if(!(await vlConfirm('Confirm you have already sent this payment via Mobile Money?'))) return;
   const doc = await db.collection('withdrawalRequests').doc(id).get();
   const w = doc.data() || {};
   await db.collection('withdrawalRequests').doc(id).update({status:'paid', paidAt: firebase.firestore.FieldValue.serverTimestamp(), payoutMethod: 'manual'});
@@ -6488,7 +6520,7 @@ async function payoutViaPaystack(collectionName, requestId, challengeId, buttonE
     if(!manualAmountGHS || manualAmountGHS <= 0){ alert('Enter a valid amount.'); return; }
   }
   const confirmAmount = knownAmountGHS || manualAmountGHS;
-  if(!confirm('Send GHS ' + (confirmAmount ? confirmAmount.toFixed(2) : '?') + ' automatically via Paystack now? This moves real money immediately.')) return;
+  if(!(await vlConfirm('Send GHS ' + (confirmAmount ? confirmAmount.toFixed(2) : '?') + ' automatically via Paystack now? This moves real money immediately.'))) return;
 
   const originalText = buttonEl ? buttonEl.textContent : '';
   if(buttonEl){ buttonEl.disabled = true; buttonEl.textContent = 'Sending…'; }
@@ -7134,12 +7166,12 @@ async function reviewMatch(matchId, decision, userId, result){
   // the cool-off window so both sides have had their fair chance to add evidence — but never
   // hard-block a decision, since some cases genuinely need a quick call.
   if(matchData.disputeStatus === 'open'){
-    if(!confirm('This dispute is still awaiting the original reporter\'s response and the cool-off period hasn\'t started. Resolve it now anyway?')) return;
+    if(!(await vlConfirm('This dispute is still awaiting the original reporter\'s response and the cool-off period hasn\'t started. Resolve it now anyway?'))) return;
   } else if(matchData.disputeStatus === 'cooling_off'){
     const endsAt = matchData.disputeCoolOffEndsAt && matchData.disputeCoolOffEndsAt.toDate ? matchData.disputeCoolOffEndsAt.toDate() : (matchData.disputeCoolOffEndsAt ? new Date(matchData.disputeCoolOffEndsAt) : null);
     if(endsAt && endsAt.getTime() > Date.now()){
       const hoursLeft = Math.ceil((endsAt.getTime() - Date.now()) / (60*60*1000));
-      if(!confirm('The 24h cool-off period is still active (about ' + hoursLeft + 'h left). Resolve now anyway?')) return;
+      if(!(await vlConfirm('The 24h cool-off period is still active (about ' + hoursLeft + 'h left). Resolve now anyway?'))) return;
     }
   }
   if(matchData.disputeStatus){
@@ -8093,7 +8125,7 @@ async function joinClan(clanId){
 
 async function leaveClan(clanId){
   if(!currentUser) return;
-  if(!confirm('Leave this clan?')) return;
+  if(!(await vlConfirm('Leave this clan?'))) return;
   // Only deletes our own clanMembers doc — matches "delete: userId == request.auth.uid".
   await db.collection('clanMembers').doc(clanId + '_' + currentUser.uid).delete();
   myClanCache = null;
@@ -8104,7 +8136,7 @@ async function leaveClan(clanId){
 async function kickClanMember(clanId, uid){
   const clanDoc = await db.collection('clans').doc(clanId).get();
   if(!clanDoc.exists || !currentUser || clanDoc.data().leaderId !== currentUser.uid) return;
-  if(!confirm('Remove this member from the clan?')) return;
+  if(!(await vlConfirm('Remove this member from the clan?'))) return;
   // The leader deleting another member's clanMembers doc is allowed by the rule's
   // "leaderId" get() check; we never touch that member's own users doc.
   await db.collection('clanMembers').doc(clanId + '_' + uid).delete();
@@ -8114,7 +8146,7 @@ async function kickClanMember(clanId, uid){
 async function disbandClan(clanId){
   const clanDoc = await db.collection('clans').doc(clanId).get();
   if(!clanDoc.exists || !currentUser || clanDoc.data().leaderId !== currentUser.uid) return;
-  if(!confirm('Disband this clan? This removes all members and cannot be undone.')) return;
+  if(!(await vlConfirm('Disband this clan? This removes all members and cannot be undone.'))) return;
   const membersSnap = await db.collection('clanMembers').where('clanId','==',clanId).get();
   const batch = db.batch();
   membersSnap.forEach(doc=> batch.delete(doc.ref)); // leader deleting each member doc — allowed per rules
@@ -8244,7 +8276,7 @@ async function submitStream(){
 
 async function removeStream(uid){
   if(!currentUser) return;
-  if(!confirm('Remove this stream?')) return;
+  if(!(await vlConfirm('Remove this stream?'))) return;
   try{
     await db.collection('streams').doc(uid).delete();
   }catch(err){
@@ -8870,7 +8902,7 @@ const NOTIF_CATEGORY = {
   bracket_ready: 'tournaments',
   tournament_reminder: 'tournaments',
   verification_approved: 'account', verification_rejected: 'account',
-  challenge_chat: 'messages', dm: 'messages', call: 'messages'
+  challenge_chat: 'messages', dm: 'messages', call: 'messages', lobby_chat: 'messages'
 };
 
 // Preferences only ever gate the OS-level push — the in-app Notifications page always gets
@@ -8945,6 +8977,7 @@ document.getElementById('saveNotifPrefsBtn').addEventListener('click', async ()=
 /* ---------------- TOURNAMENTS ---------------- */
 let myTournamentEntries = {}; // tournamentId -> true, for tournaments the signed-in user has joined
 let tournamentsCache = {}; // tournamentId -> tournament data, used for admin edit
+let tournamentsRunSeq = 0; // each loadTournaments call gets a number; only the newest one may draw
 
 let editingTournamentId = null;
 
@@ -9080,6 +9113,7 @@ function toDatetimeLocalValue(isoString){
 document.getElementById('cancelEditTournamentBtn').addEventListener('click', resetTournamentForm);
 
 async function loadTournaments(){
+  const runId = ++tournamentsRunSeq;
   const list = document.getElementById('tournamentsList');
   const loading = document.getElementById('tournamentsLoading');
   const empty = document.getElementById('tournamentsEmpty');
@@ -9106,6 +9140,14 @@ async function loadTournaments(){
     mySnap.forEach(doc=> myTournamentEntries[doc.data().tournamentId] = true);
   }
 
+  // One batched query for all entry counts (10 tournaments per query), instead of one per tournament.
+  const entryCounts = {};
+  const tids = tournaments.map(x => x.id);
+  for(let i = 0; i < tids.length; i += 10){
+    const eSnap = await db.collection('tournamentEntries').where('tournamentId','in', tids.slice(i, i + 10)).get();
+    eSnap.forEach(d => { const k = d.data().tournamentId; entryCounts[k] = (entryCounts[k] || 0) + 1; });
+  }
+  if(runId !== tournamentsRunSeq) return;
   loading.style.display = 'none';
   if(tournaments.length === 0){ empty.style.display = 'block'; return; }
 
@@ -9117,11 +9159,8 @@ async function loadTournaments(){
     const closed = t.status === 'closed';
     const isActive = !ended && !closed;
 
-    let entryCount = 0;
-    if(t.maxParticipants){
-      const entriesSnap = await db.collection('tournamentEntries').where('tournamentId','==',id).get();
-      entryCount = entriesSnap.size;
-    }
+    const entryCount = entryCounts[id] || 0;
+    if(runId !== tournamentsRunSeq) return;
     const isFull = t.maxParticipants && entryCount >= t.maxParticipants;
 
     if(joined && isActive){
@@ -9142,11 +9181,11 @@ async function loadTournaments(){
     } else if(isFull){
       actionButton = '<span class="status-pill status-rejected">Tournament full</span>';
     } else if(t.isTestTournament){
-      actionButton = `<button class="primary" style="width:auto;margin:0;padding:10px 18px;" onclick="joinTournament('${id}', ${t.feeGHS}, '${escapeHtml(t.name).replace(/'/g,"")}')">Join free (test)</button>`;
+      actionButton = `<button class="primary" style="width:auto;margin:0;padding:10px 18px;" data-join-id="${id}" onclick="joinTournament('${id}', ${t.feeGHS}, '${escapeHtml(t.name).replace(/'/g,"")}')">Join free (test)</button>`;
     } else if(!t.feeGHS || t.feeGHS === 0){
-      actionButton = `<button class="primary" style="width:auto;margin:0;padding:10px 18px;" onclick="joinTournament('${id}', ${t.feeGHS}, '${escapeHtml(t.name).replace(/'/g,"")}')">Join free!</button>`;
+      actionButton = `<button class="primary" style="width:auto;margin:0;padding:10px 18px;" data-join-id="${id}" onclick="joinTournament('${id}', ${t.feeGHS}, '${escapeHtml(t.name).replace(/'/g,"")}')">Join free!</button>`;
     } else {
-      actionButton = `<button class="primary" style="width:auto;margin:0;padding:10px 18px;" onclick="joinTournament('${id}', ${t.feeGHS}, '${escapeHtml(t.name).replace(/'/g,"")}')">Join for GHS ${t.feeGHS}</button>`;
+      actionButton = `<button class="primary" style="width:auto;margin:0;padding:10px 18px;" data-join-id="${id}" onclick="joinTournament('${id}', ${t.feeGHS}, '${escapeHtml(t.name).replace(/'/g,"")}')">Join for GHS ${t.feeGHS}</button>`;
     }
 
     const isFreeRealPrize = !t.isTestTournament && (!t.feeGHS || t.feeGHS === 0);
@@ -9162,7 +9201,7 @@ async function loadTournaments(){
         </div>
         <div style="text-align:right;">
           <div style="font-family:'IBM Plex Mono',monospace;font-size:20px;color:var(--lime);">${(t.isTestTournament || isFreeRealPrize) ? 'FREE' : 'GHS ' + t.feeGHS}</div>
-          <div style="font-size:11px;color:var(--muted);">${t.isTestTournament ? 'test — no real entry fee' : isFreeRealPrize ? (window.PLAY_MODE ? 'free entry' : 'free entry — real prize!') : 'entry fee'}</div>
+          <div style="font-size:11px;color:var(--muted);">${t.isTestTournament ? 'test tournament · no payment' : isFreeRealPrize ? (window.PLAY_MODE ? 'free entry' : 'free entry · prizes listed below') : 'entry fee'}</div>
         </div>
       </div>
       ${dateRange ? `<div style="margin-top:10px;font-size:12px;color:var(--cyan);font-family:'IBM Plex Mono',monospace;">${dateRange}</div>` : ''}
@@ -9171,7 +9210,7 @@ async function loadTournaments(){
       ${(t.platformFeePercent && !window.PLAY_MODE) ? `<div style="margin-top:4px;font-size:11.5px;color:var(--muted);">${t.platformFeePercent}% of each entry goes to running the platform; the rest funds the prize pool.</div>` : ''}
       <div style="display:flex;gap:8px;margin-top:16px;flex-wrap:wrap;align-items:center;">
         ${actionButton}
-        ${joined ? `<button class="ghost" onclick="openTournamentLobbyChat('${id}','${escapeHtml(t.name).replace(/'/g,"")}')">💬 Lobby Chat</button>` : ''}
+        ${joined ? `<button class="ghost" onclick="openTournamentLobbyChat('${id}','${escapeHtml(t.name).replace(/'/g,"")}')">💬 Lobby Chat <span id="lobbyBadge-${id}" class="nav-badge" style="display:none;">0</span></button>` : ''}
         <button class="ghost" onclick="toggleStandings('${id}')">View standings</button>
         <button class="ghost" onclick="toggleAnnouncements('${id}')">📰 News</button>
         <button class="ghost" onclick="togglePredictions('${id}')">🔮 Predict</button>
@@ -9189,6 +9228,7 @@ async function loadTournaments(){
     list.appendChild(card);
   }
 
+  refreshLobbyBadges();
   updateTournamentCountdowns();
   renderTournamentStandingsOnLeaderboard();
 }
@@ -9231,7 +9271,7 @@ async function generateBracket(tournamentId){
   while(bracketSize < size) bracketSize *= 2;
   const numByes = bracketSize - size;
 
-  if(!confirm('This normally happens automatically once the tournament is full or its start time passes — use this only if you want to force it early. Generate the bracket now? This randomly pairs all ' + size + ' joined players' + (numByes ? ' (with ' + numByes + ' random bye' + (numByes>1?'s':'') + ' since ' + size + " isn't a power of two — a bye means that player automatically advances to round 2 with no opponent)" : '') + '. It cannot be un-generated, only replaced by generating again (which reshuffles everyone).')) return;
+  if(!(await vlConfirm('This normally happens automatically once the tournament is full or its start time passes — use this only if you want to force it early. Generate the bracket now? This randomly pairs all ' + size + ' joined players' + (numByes ? ' (with ' + numByes + ' random bye' + (numByes>1?'s':'') + ' since ' + size + " isn't a power of two — a bye means that player automatically advances to round 2 with no opponent)" : '') + '. It cannot be un-generated, only replaced by generating again (which reshuffles everyone).'))) return;
 
   const padded = players.slice();
   for(let i=0;i<numByes;i++) padded.push({uid:null, name:'BYE', isBye:true});
@@ -9363,7 +9403,7 @@ async function setBracketWinner(tournamentId, roundIndex, matchIndex, side){
   const match = bracket.rounds[roundIndex].matches[matchIndex];
   const winner = side === 'p1' ? match.p1 : match.p2;
   if(!winner) return;
-  if(!confirm('Advance ' + winner.name + ' to the next round? This saves the result for everyone.')) return;
+  if(!(await vlConfirm('Advance ' + winner.name + ' to the next round? This saves the result for everyone.'))) return;
   applyBracketWinner(bracket, roundIndex, matchIndex, winner);
 
   try{
@@ -9391,7 +9431,7 @@ async function clearBracketWinner(tournamentId, roundIndex, matchIndex){
     alert('Undo the later result first. This player has already been decided in the next round.');
     return;
   }
-  if(!confirm('Undo this result? ' + match.winner.name + ' will be removed from this match and it will reopen.')) return;
+  if(!(await vlConfirm('Undo this result? ' + match.winner.name + ' will be removed from this match and it will reopen.'))) return;
   match.winner = null;
   if(nextMatch) nextMatch[slot] = null;
   try{
@@ -9465,7 +9505,7 @@ async function advanceBracketFromMatch(matchData){
 }
 
 async function deleteTournament(tournamentId, tournamentName){
-  if(!confirm('Delete "' + tournamentName + '"? This removes the tournament listing. Entries and match reports tied to it will stay in the database for your records, but it will no longer show as open.')) return;
+  if(!(await vlConfirm('Delete "' + tournamentName + '"? This removes the tournament listing. Entries and match reports tied to it will stay in the database for your records, but it will no longer show as open.'))) return;
   try{
     await db.collection('tournaments').doc(tournamentId).delete();
     loadTournaments();
@@ -9475,7 +9515,7 @@ async function deleteTournament(tournamentId, tournamentName){
 }
 
 async function closeTournament(tournamentId){
-  if(!confirm('Close this tournament to new entries and new match reports? Standings and payouts will still work as normal — this just stops anyone new from joining or reporting matches under it.')) return;
+  if(!(await vlConfirm('Close this tournament to new entries and new match reports? Standings and payouts will still work as normal — this just stops anyone new from joining or reporting matches under it.'))) return;
   try{
     await db.collection('tournaments').doc(tournamentId).update({status: 'closed'});
     loadTournaments();
@@ -9484,9 +9524,23 @@ async function closeTournament(tournamentId){
   }
 }
 
+// Only one join attempt per tournament at a time, so repeated taps cannot each create an entry.
+const joinInFlight = {};
 async function joinTournament(tournamentId, feeGHS, tournamentName){
+  if(joinInFlight[tournamentId]) return;
+  joinInFlight[tournamentId] = true;
+  try{
+    await joinTournamentOnce(tournamentId, feeGHS, tournamentName);
+  } finally {
+    joinInFlight[tournamentId] = false;
+  }
+}
+
+async function joinTournamentOnce(tournamentId, feeGHS, tournamentName){
   if(window.PLAY_MODE && parseFloat(feeGHS) > 0){ alert('Paid tournaments are not available in this app.'); return; }
   if(!currentUser){ alert('Sign in first to join a tournament.'); return; }
+  const alreadySnap = await db.collection('tournamentEntries').where('tournamentId','==',tournamentId).where('userId','==',currentUser.uid).limit(1).get();
+  if(!alreadySnap.empty){ alert("You've already joined this tournament."); loadTournaments(); return; }
   if(!PAYSTACK_PUBLIC_KEY || PAYSTACK_PUBLIC_KEY.indexOf('YOUR_PUBLIC_KEY') !== -1){
     alert('Paystack has not been set up yet by the site owner. Ask them to add their Paystack public key in the code.');
     return;
@@ -9560,7 +9614,8 @@ async function confirmTournamentEntry(tournamentId, reference, feeGHS, isTestEnt
   try{
     const userDoc = await db.collection('users').doc(currentUser.uid).get();
     const gamertag = (userDoc.exists && userDoc.data().gamertag) || currentUser.email;
-    await db.collection('tournamentEntries').add({
+    const entryRef = db.collection('tournamentEntries').doc(tournamentId + '_' + currentUser.uid);
+    await entryRef.create({
       tournamentId: tournamentId,
       userId: currentUser.uid,
       userEmail: currentUser.email,
@@ -9571,6 +9626,23 @@ async function confirmTournamentEntry(tournamentId, reference, feeGHS, isTestEnt
       prizePaid: false,
       paidAt: firebase.firestore.FieldValue.serverTimestamp()
     });
+    // If several players filled the last place at the same moment, the extra entry is removed
+    // (free and test entries) or flagged to the admin (paid, where money has already moved).
+    const capSnap = await db.collection('tournaments').doc(tournamentId).get();
+    const maxP = capSnap.exists ? capSnap.data().maxParticipants : 0;
+    if(maxP){
+      const countNow = (await db.collection('tournamentEntries').where('tournamentId','==',tournamentId).get()).size;
+      if(countNow > maxP){
+        if(isTestEntry || !feeGHS || parseFloat(feeGHS) === 0){
+          await entryRef.delete();
+          alert('This tournament filled up at the same moment, so your entry was not kept.');
+        } else {
+          alert('This tournament filled at the same moment. Your payment went through (reference: ' + reference + '). Send this reference to the admin for a refund or a place.');
+        }
+        loadTournaments();
+        return;
+      }
+    }
     let confirmMsg;
     if(isTestEntry) confirmMsg = 'Test entry created — no payment taken. You are entered! Good luck.';
     else if(!feeGHS || parseFloat(feeGHS) === 0) confirmMsg = (window.PLAY_MODE ? 'You\'re entered. Good luck!' : 'You\'re entered — free entry, and the prize is real. Good luck!');
@@ -9584,6 +9656,11 @@ async function confirmTournamentEntry(tournamentId, reference, feeGHS, isTestEnt
     loadTournaments();
     loadOnboardingCard();
   }catch(err){
+    if(err && err.code === 'already-exists'){
+      alert("You've already joined this tournament.");
+      loadTournaments();
+      return;
+    }
     if(isTestEntry){
       alert('Could not create the test entry: ' + err.message);
     } else {
@@ -9706,7 +9783,7 @@ async function postTournamentAnnouncement(tournamentId){
 }
 
 async function deleteTournamentAnnouncement(tournamentId, announcementId){
-  if(!confirm('Delete this news post?')) return;
+  if(!(await vlConfirm('Delete this news post?'))) return;
   try{
     await db.collection('tournaments').doc(tournamentId).collection('announcements').doc(announcementId).delete();
     renderTournamentAnnouncements(tournamentId);
@@ -9850,7 +9927,7 @@ async function declareTournamentWinner(tournamentId){
   if(!select || !select.value) return;
   const winnerUid = select.value;
   const winnerName = select.options[select.selectedIndex].textContent;
-  if(!confirm(`Declare ${winnerName} as the tournament winner? This will score everyone's predictions.`)) return;
+  if(!(await vlConfirm(`Declare ${winnerName} as the tournament winner? This will score everyone's predictions.`))) return;
   try{
     await db.collection('tournaments').doc(tournamentId).update({
       winnerUid, winnerName,
@@ -10244,7 +10321,7 @@ document.getElementById('qmJoinBtn').addEventListener('click', async ()=>{
 });
 
 document.getElementById('qmLeaveBtn').addEventListener('click', async ()=>{
-  if(!confirm('Leave the queue? Your stake will be refunded to your wallet instantly.')) return;
+  if(!(await vlConfirm('Leave the queue? Your stake will be refunded to your wallet instantly.'))) return;
   const btn = document.getElementById('qmLeaveBtn');
   btn.disabled = true; btn.textContent = 'Leaving…';
   try{
@@ -10347,7 +10424,7 @@ async function confirmChallengeAcceptance(challengeId, reference){
 }
 
 async function declineChallenge(challengeId){
-  if(!confirm('Decline this challenge? The challenger will get their stake refunded by the admin.')) return;
+  if(!(await vlConfirm('Decline this challenge? The challenger will get their stake refunded by the admin.'))) return;
   try{
     await db.collection('challenges').doc(challengeId).update({
       status: 'declined',
@@ -10362,7 +10439,7 @@ async function declineChallenge(challengeId){
 }
 
 async function cancelChallenge(challengeId){
-  if(!confirm("Cancel this challenge invite? You'll get your stake refunded by the admin.")) return;
+  if(!(await vlConfirm("Cancel this challenge invite? You'll get your stake refunded by the admin."))) return;
   try{
     await db.collection('challenges').doc(challengeId).update({
       status: 'cancelled',
@@ -11148,6 +11225,7 @@ async function openTournamentLobbyChat(tournamentId, tournamentName){
     return;
   }
   lobbyChatTournamentId = tournamentId;
+  markLobbyRead(tournamentId);
   lobbyChatGamertagCache = {};
   document.getElementById('lobbyChatSubtitle').textContent = tournamentName || 'Tournament lobby';
   document.getElementById('lobbyChatModal').style.display = 'flex';
@@ -11172,6 +11250,7 @@ async function openTournamentLobbyChat(tournamentId, tournamentName){
     .orderBy('createdAt', 'asc')
     .limit(200)
     .onSnapshot(async (snap)=>{
+      markLobbyRead(tournamentId); // the lobby is open, so new messages are being seen
       const box = document.getElementById('lobbyChatMessages');
       const rows = [];
       snap.forEach(doc=> rows.push(doc.data()));
@@ -11204,9 +11283,78 @@ async function openTournamentLobbyChat(tournamentId, tournamentName){
 function closeTournamentLobbyChat(){
   document.getElementById('lobbyChatModal').style.display = 'none';
   if(lobbyChatUnsub){ lobbyChatUnsub(); lobbyChatUnsub = null; }
+  if(lobbyChatTournamentId) markLobbyRead(lobbyChatTournamentId);
   lobbyChatTournamentId = null;
+  refreshLobbyBadges();
 }
 document.getElementById('lobbyChatCloseBtn').addEventListener('click', closeTournamentLobbyChat);
+
+// Tells the other players in a tournament that a lobby message was sent. At most one alert per
+// tournament every 2 minutes from this device, so a busy chat does not flood phones; the red
+// unread count below still shows every message.
+const lobbyNotifyLast = {};
+async function notifyLobbyMembers(tournamentId, text, senderTag){
+  const now = Date.now();
+  if(lobbyNotifyLast[tournamentId] && now - lobbyNotifyLast[tournamentId] < 120000) return;
+  lobbyNotifyLast[tournamentId] = now;
+  try{
+    const snap = await db.collection('tournamentEntries').where('tournamentId','==',tournamentId).get();
+    const tName = (tournamentsCache[tournamentId] && tournamentsCache[tournamentId].name) || 'your tournament';
+    snap.forEach(doc=>{
+      const uid = doc.data().userId;
+      if(!uid || uid === currentUser.uid) return;
+      notifyPlayer(uid, {
+        type: 'lobby_chat',
+        title: 'New message in ' + tName,
+        body: (senderTag || 'A player') + ': ' + String(text).slice(0, 120),
+        url: '/#tournaments'
+      });
+    });
+  }catch(err){
+    console.log('Could not notify lobby members (non-blocking):', err);
+  }
+}
+
+// Unread lobby messages, counted per device: a message is unread if it is newer than the last
+// time this device opened that tournament's lobby. With no record yet, the last 7 days count.
+const LOBBY_READ_KEY = 'vlLobbyRead';
+function getLobbyRead(){
+  try{ return JSON.parse(localStorage.getItem(LOBBY_READ_KEY) || '{}') || {}; }catch(e){ return {}; }
+}
+function markLobbyRead(tournamentId){
+  try{
+    const r = getLobbyRead();
+    r[tournamentId] = Date.now();
+    localStorage.setItem(LOBBY_READ_KEY, JSON.stringify(r));
+  }catch(e){}
+}
+async function countLobbyUnread(tournamentId){
+  const since = getLobbyRead()[tournamentId] || (Date.now() - 7*24*3600*1000);
+  const snap = await db.collection('tournamentChats').doc(tournamentId).collection('messages')
+    .where('createdAt','>', firebase.firestore.Timestamp.fromMillis(since))
+    .limit(100).get();
+  return snap.docs.filter(d => d.data().senderId !== currentUser.uid).length;
+}
+function setBadge(el, n){
+  if(!el) return;
+  el.textContent = n > 99 ? '99+' : String(n);
+  el.style.display = n ? 'inline-block' : 'none';
+}
+async function refreshLobbyBadges(){
+  if(!currentUser) return;
+  let total = 0;
+  for(const tid of Object.keys(myTournamentEntries || {})){
+    try{
+      const n = await countLobbyUnread(tid);
+      total += n;
+      setBadge(document.getElementById('lobbyBadge-' + tid), n);
+    }catch(err){
+      console.log('Lobby unread check failed (non-blocking):', err);
+    }
+  }
+  setBadge(document.getElementById('tournamentsNavBadge'), total);
+}
+setInterval(()=>{ if(currentUser) refreshLobbyBadges(); }, 60000);
 
 async function sendLobbyChatMessage(){
   const input = document.getElementById('lobbyChatInput');
@@ -11215,12 +11363,16 @@ async function sendLobbyChatMessage(){
   input.value = '';
   try{
     const myGamertag = await getMyGamertag();
-    await db.collection('tournamentChats').doc(lobbyChatTournamentId).collection('messages').add({
+    const sentTid = lobbyChatTournamentId;
+    await db.collection('tournamentChats').doc(sentTid).collection('messages').add({
       senderId: currentUser.uid,
       senderGamertag: myGamertag,
       text: text.slice(0, 1000),
       createdAt: firebase.firestore.FieldValue.serverTimestamp()
     });
+    markLobbyRead(sentTid);
+    notifyLobbyMembers(sentTid, text, myGamertag);
+    refreshLobbyBadges();
   }catch(err){
     alert('Message failed to send: ' + (err && err.message ? err.message : err));
     input.value = text;
@@ -11254,7 +11406,7 @@ async function isBlockedPair(uidA, uidB){
 
 async function blockUser(targetUid, targetName){
   if(!currentUser || !targetUid) return;
-  if(!confirm('Block ' + targetName + '? They won\'t be able to challenge, message, or voice call you again. You can unblock them later from your Profile.')) return;
+  if(!(await vlConfirm('Block ' + targetName + '? They won\'t be able to challenge, message, or voice call you again. You can unblock them later from your Profile.'))) return;
   try{
     await db.collection('blocks').doc(currentUser.uid + '_' + targetUid).set({
       blockerId: currentUser.uid,
@@ -11826,7 +11978,7 @@ document.getElementById('dmChatInput').addEventListener('keydown', (e)=>{
 
 document.getElementById('dmChatDeleteBtn').addEventListener('click', async ()=>{
   if(!dmChatId) return;
-  if(!confirm('Delete this whole conversation? This removes every message for both of you and cannot be undone.')) return;
+  if(!(await vlConfirm('Delete this whole conversation? This removes every message for both of you and cannot be undone.'))) return;
   try{
     const msgsSnap = await db.collection('directMessages').doc(dmChatId).collection('messages').get();
     const batch = db.batch();
@@ -12032,7 +12184,7 @@ async function loadChallengeWithdrawalsAdmin(){
 }
 
 async function markChallengeWithdrawalPaid(requestId, challengeId){
-  if(!confirm('Confirm you have already sent this payout via Mobile Money?')) return;
+  if(!(await vlConfirm('Confirm you have already sent this payout via Mobile Money?'))) return;
   try{
     const doc = await db.collection('challengePayoutRequests').doc(requestId).get();
     const w = doc.data() || {};
@@ -12089,7 +12241,7 @@ async function loadChallengeRefundsAdmin(){
 }
 
 async function markChallengeRefunded(challengeId){
-  if(!confirm('Confirm you have already sent this refund via Mobile Money?')) return;
+  if(!(await vlConfirm('Confirm you have already sent this refund via Mobile Money?'))) return;
   try{
     await db.collection('challenges').doc(challengeId).update({
       refundPaid: true, refundPaidAt: firebase.firestore.FieldValue.serverTimestamp()
@@ -12349,7 +12501,7 @@ async function loadVerificationAdminQueue(){
 }
 
 async function approveVerification(requestId, uid){
-  if(!confirm('Approve this player\'s identity verification?')) return;
+  if(!(await vlConfirm('Approve this player\'s identity verification?'))) return;
   try{
     await db.collection('verificationRequests').doc(requestId).update({
       status: 'approved', reviewedAt: firebase.firestore.FieldValue.serverTimestamp(), reviewedBy: currentUser.email
@@ -12431,7 +12583,7 @@ document.getElementById('endSeasonBtn').addEventListener('click', async ()=>{
   msg.className = 'msg';
   const nextName = document.getElementById('nextSeasonNameInput').value.trim();
   if(!nextName){ msg.classList.add('show','error'); msg.textContent = "Name the next season before ending this one — there's always a season running so the leaderboard never falls back to all-time by accident."; return; }
-  if(!confirm('End the current season now? Its final standings will be archived to Past Seasons, and the 1v1 leaderboard will reset to zero for "' + nextName + '".')) return;
+  if(!(await vlConfirm('End the current season now? Its final standings will be archived to Past Seasons, and the 1v1 leaderboard will reset to zero for "' + nextName + '".'))) return;
 
   const btn = document.getElementById('endSeasonBtn');
   btn.disabled = true; btn.textContent = 'Ending season…';
@@ -12505,7 +12657,7 @@ async function loadAllChallengesAdmin(){
 }
 
 async function deleteChallengeAdmin(challengeId){
-  if(!confirm('Delete this challenge record permanently? This does not send or refund any money — only use this for test data or records you have already settled manually.')) return;
+  if(!(await vlConfirm('Delete this challenge record permanently? This does not send or refund any money — only use this for test data or records you have already settled manually.'))) return;
   try{
     await db.collection('challenges').doc(challengeId).delete();
     loadAllChallengesAdmin();
@@ -13186,8 +13338,20 @@ async function deleteMyAccount(){
       show('You have an active challenge. Finish or report it first, then delete your account.', 'var(--danger)');
       return;
     }
-    // Remove profile data the user owns
-    await db.collection('users').doc(uid).delete();
+    // Delete the player's personal data on the server. The server repeats the wallet and
+    // active-challenge checks, and keeps match, payment and payout records.
+    const idToken = await currentUser.getIdToken();
+    const res = await fetch('/api/delete-my-account', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ idToken })
+    });
+    const out = await res.json().catch(() => ({}));
+    if(!res.ok){
+      btn.disabled = false;
+      show(out.error || 'Could not delete your account. Please try again.', 'var(--danger)');
+      return;
+    }
     // Remove the sign-in itself
     await auth.currentUser.delete();
     show('Your account has been deleted.');
@@ -13406,6 +13570,216 @@ else buildAllGamePickers();
   }
   if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind);
   else bind();
+})();
+</script>
+<script id="vl-polish-js">
+(function(){
+  /* ----- Toasts (replace the browser's alert boxes) ----- */
+  function toastHost(){
+    var h = document.getElementById('vlToasts');
+    if(!h){
+      h = document.createElement('div');
+      h.id = 'vlToasts';
+      h.setAttribute('role', 'status');
+      h.setAttribute('aria-live', 'polite');
+      document.body.appendChild(h);
+    }
+    return h;
+  }
+  function plain(msg){
+    var m = String(msg == null ? '' : msg);
+    if(/insufficient permissions|permission[- _]denied/i.test(m)) return "You don't have permission to do that. Try signing out and back in.";
+    if(/requires-recent-login/i.test(m)) return 'For your safety, please sign in again and retry.';
+    if(/network|failed to fetch|offline|unavailable/i.test(m)) return 'Connection problem. Check your internet and try again.';
+    if(/already[- ]exists/i.test(m)) return 'That already exists.';
+    if(/not[- ]found|no document/i.test(m)) return 'That item could not be found. It may have been removed.';
+    return m;
+  }
+  function kindOf(msg){
+    var m = String(msg || '');
+    if(/could not|failed|cannot|can't|isn't|aren't|not available|not been set up|no longer|is full|already|must|please|need|requires|only |sign in|enter |paste |try again|closed|error/i.test(m)) return 'error';
+    if(/entered|created|saved|sent|received|added|deleted|updated|confirmed|good luck|has been|went through|is up|approved|removed/i.test(m)) return 'success';
+    return 'info';
+  }
+  function toast(msg, kind){
+    var h = toastHost();
+    var t = document.createElement('div');
+    t.className = 'vl-toast vl-' + kind;
+    t.textContent = plain(msg);
+    h.appendChild(t);
+    requestAnimationFrame(function(){ t.classList.add('show'); });
+    var life = kind === 'error' ? 6000 : 4000;
+    setTimeout(function(){
+      t.classList.remove('show');
+      setTimeout(function(){ t.remove(); }, 300);
+    }, life);
+  }
+  window.alert = function(msg){ toast(msg, kindOf(msg)); };
+
+  /* ----- Confirm dialog (replaces confirm()) ----- */
+  window.vlConfirm = function(msg){
+    return new Promise(function(resolve){
+      var wrap = document.createElement('div');
+      wrap.className = 'vl-modal-wrap';
+      wrap.innerHTML = '<div class="vl-modal" role="dialog" aria-modal="true"><p></p><div class="vl-modal-actions"><button type="button" class="vl-btn-ghost">Cancel</button><button type="button" class="vl-btn-primary">Confirm</button></div></div>';
+      wrap.querySelector('p').textContent = String(msg || 'Are you sure?');
+      document.body.appendChild(wrap);
+      requestAnimationFrame(function(){ wrap.classList.add('show'); });
+      var ok = wrap.querySelector('.vl-btn-primary');
+      function done(v){
+        document.removeEventListener('keydown', onKey);
+        wrap.classList.remove('show');
+        setTimeout(function(){ wrap.remove(); }, 200);
+        resolve(v);
+      }
+      function onKey(e){ if(e.key === 'Escape') done(false); }
+      document.addEventListener('keydown', onKey);
+      wrap.querySelector('.vl-btn-ghost').onclick = function(){ done(false); };
+      ok.onclick = function(){ done(true); };
+      wrap.addEventListener('click', function(e){ if(e.target === wrap) done(false); });
+      ok.focus();
+    });
+  };
+
+  /* ----- Back navigation: header bar + browser/Android back button ----- */
+  var LABELS = {
+    leaderboard:'Home', tournaments:'Tournaments', challenges:'1v1 Challenges', wallet:'Wallet',
+    notifications:'Notifications', profile:'Profile', report:'Report a result', confirm:'Confirm results',
+    admin:'Admin', feedback:'Feedback', clans:'Clans', clanprofile:'Clan', streams:'Streams',
+    rules:'How it works', terms:'Terms', playerprofile:'Player'
+  };
+  function activeView(){
+    var el = document.querySelector('section.section.active');
+    return el ? el.id.replace('view-', '') : null;
+  }
+  var bar = document.getElementById('vlBackBar');
+  var backBtn = document.getElementById('vlBackBtn');
+  var backLbl = document.getElementById('vlBackLabel');
+  if(backBtn) backBtn.addEventListener('click', function(){ history.back(); });
+  function paintBack(){
+    if(!bar) return;
+    var st = history.state || {};
+    var show = (st.idx || 0) > 0 && !!st.prevView;
+    bar.hidden = !show;
+    if(show) backLbl.textContent = 'Back to ' + (LABELS[st.prevView] || 'previous page');
+  }
+  var origShow = window.showView;
+  var depth = 0, restoring = false;
+  window.showView = function(view){
+    var prev = activeView();
+    depth++;
+    try { origShow.apply(this, arguments); } finally { depth--; }
+    if(depth > 0 || restoring){ paintBack(); return; }
+    var cur = activeView();
+    var st = history.state || {};
+    if(cur && cur !== prev){
+      history.pushState({ vlView: cur, idx: (st.idx || 0) + 1, prevView: prev }, '', location.href);
+    } else if(!st.vlView){
+      history.replaceState({ vlView: cur, idx: 0, prevView: null }, '', location.href);
+    }
+    paintBack();
+  };
+  window.addEventListener('popstate', function(e){
+    var st = e.state;
+    if(!st || !st.vlView){ return; }
+    restoring = true;
+    try { origShow(st.vlView); } finally { restoring = false; }
+    paintBack();
+  });
+
+  /* ----- Join button: show progress and block a second tap ----- */
+  var origJoin = window.joinTournament;
+  window.joinTournament = async function(id){
+    var btns = document.querySelectorAll('[data-join-id="' + id + '"]');
+    btns.forEach(function(b){ b.disabled = true; b.dataset.label = b.textContent; b.textContent = 'Joining…'; });
+    try { return await origJoin.apply(this, arguments); }
+    finally {
+      btns.forEach(function(b){
+        if(document.body.contains(b)){ b.disabled = false; b.textContent = b.dataset.label; }
+      });
+    }
+  };
+  if(!history.state || !history.state.vlView){
+    history.replaceState({ vlView: activeView(), idx: 0, prevView: null }, '', location.href);
+  }
+  paintBack();
+})();
+</script>
+<script id="vl-admin-js">
+(function(){
+  var view = document.getElementById('view-admin');
+  if(!view) return;
+  var GROUPS = [
+    { id:'inbox',   label:'Inbox',            match:['Inbox','At a Glance'] },
+    { id:'reviews', label:'Reviews',          match:['Pending Review','Recently Reviewed','Player Reports','Player Feedback','Support Tickets'] },
+    { id:'players', label:'Players',          match:['Identity Verification','Admin Access','Manage 1v1 Challenges'] },
+    { id:'money',   label:'Money',            match:['Payout Requests','Challenge Payout','Refunds Owed','Tournament Revenue','Referral Program'] },
+    { id:'tools',   label:'Settings & tools', match:['Broadcast','Leaderboard Seasons','Anti-Cheat','Unanswered','Export Data','Flyer Generator'] },
+    { id:'danger',  label:'Danger zone',      match:['Danger Zone'] }
+  ];
+  function groupFor(title){
+    for(var i=0;i<GROUPS.length;i++){
+      for(var j=0;j<GROUPS[i].match.length;j++){
+        if(title.indexOf(GROUPS[i].match[j]) !== -1) return GROUPS[i].id;
+      }
+    }
+    return 'tools';
+  }
+  var containers = {};
+  GROUPS.forEach(function(g){
+    var c = document.createElement('div');
+    c.className = 'vl-admin-group';
+    c.dataset.group = g.id;
+    c.hidden = true;
+    containers[g.id] = c;
+  });
+  var current = 'inbox';
+  var kids = Array.prototype.slice.call(view.children);
+  kids.forEach(function(node){
+    if(node.tagName === 'H2'){ current = groupFor(node.textContent.replace(/\s+/g,' ').trim()); }
+    containers[current].appendChild(node);
+  });
+  view.innerHTML = '';
+  var bar = document.createElement('nav');
+  bar.className = 'vl-admin-tabs';
+  bar.setAttribute('role','tablist');
+  bar.setAttribute('aria-label','Admin sections');
+  var buttons = {};
+  GROUPS.forEach(function(g){
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.setAttribute('role','tab');
+    b.textContent = g.label;
+    if(g.id === 'danger') b.className = 'vl-danger-tab';
+    b.addEventListener('click', function(){ activate(g.id); });
+    buttons[g.id] = b;
+    bar.appendChild(b);
+  });
+  view.appendChild(bar);
+  GROUPS.forEach(function(g){ view.appendChild(containers[g.id]); });
+
+  function activate(id){
+    GROUPS.forEach(function(g){
+      containers[g.id].hidden = g.id !== id;
+      buttons[g.id].setAttribute('aria-selected', g.id === id ? 'true' : 'false');
+    });
+    try{ sessionStorage.setItem('vlAdminTab', id); }catch(e){}
+  }
+  var saved = null;
+  try{ saved = sessionStorage.getItem('vlAdminTab'); }catch(e){}
+  activate(saved && containers[saved] ? saved : 'inbox');
+
+  // Jumping to a section (from the inbox or the admin search) opens the right tab first.
+  window.adminScrollTo = function(sectionId){
+    showView('admin');
+    setTimeout(function(){
+      var el = document.getElementById(sectionId);
+      if(!el) return;
+      var g = el.closest('.vl-admin-group');
+      if(g) activate(g.dataset.group);
+      el.scrollIntoView({behavior:'smooth', block:'start'});
+    }, 100);
+  };
 })();
 </script>
 </body>

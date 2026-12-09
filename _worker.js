@@ -809,6 +809,110 @@ async function handleWalletAdjust({ request, env }) {
   }
 }
 
+// ---------- Account deletion: /api/delete-my-account ----------
+// Called by the signed-in player from the app. Deletes the player's own personal records.
+// Keeps match, payment, payout, wallet and challenge records, which are needed for payouts,
+// disputes, fraud checks and legal duties. Safe to run again if it stops part way.
+const DEL_EQ = (field, value) => ({ field: { fieldPath: field }, op: 'EQUAL', value: { stringValue: String(value) } });
+
+async function firestoreQuery(base, token, parentPath, collectionId, filters, allDescendants = false) {
+  const structuredQuery = { from: [{ collectionId, allDescendants }], limit: 300 };
+  if (filters.length === 1) structuredQuery.where = { fieldFilter: filters[0] };
+  if (filters.length > 1) structuredQuery.where = { compositeFilter: { op: 'AND', filters: filters.map(f => ({ fieldFilter: f })) } };
+  const url = parentPath ? `${base}/${parentPath}:runQuery` : `${base}:runQuery`;
+  const r = await gfetch(url, token, { method: 'POST', body: JSON.stringify({ structuredQuery }) });
+  if (!r.ok) throw new Error('Query failed: ' + JSON.stringify(r.data).slice(0, 300));
+  return (Array.isArray(r.data) ? r.data : []).filter(x => x.document).map(x => x.document.name);
+}
+
+async function deleteNames(base, token, names) {
+  for (let i = 0; i < names.length; i += 400) {
+    const writes = names.slice(i, i + 400).map(name => ({ delete: name }));
+    const r = await gfetch(`${base}:commit`, token, { method: 'POST', body: JSON.stringify({ writes }) });
+    if (!r.ok) throw new Error('Delete failed: ' + JSON.stringify(r.data).slice(0, 300));
+  }
+  return names.length;
+}
+
+// Runs a query and deletes what it finds, again and again until nothing is left (capped for safety).
+async function purgeQuery(base, token, parentPath, collectionId, filters, allDescendants = false) {
+  let total = 0;
+  for (let round = 0; round < 50; round++) {
+    const names = await firestoreQuery(base, token, parentPath, collectionId, filters, allDescendants);
+    if (!names.length) break;
+    total += await deleteNames(base, token, names);
+  }
+  return total;
+}
+
+async function handleDeleteMyAccount({ request, env }) {
+  if (request.method !== 'POST') return jsonRes({ error: 'Method not allowed' }, 405);
+  if (!env.FIREBASE_SERVICE_ACCOUNT_JSON) return jsonRes({ error: 'Account deletion is not set up yet. Please email us to delete your account.' }, 500);
+
+  let payload;
+  try { payload = await request.json(); } catch (e) { return jsonRes({ error: 'Invalid JSON body.' }, 400); }
+  const idToken = payload && payload.idToken;
+  if (!idToken) return jsonRes({ error: 'Sign in again to delete your account.' }, 401);
+
+  try {
+    const sa = parseServiceAccount(env.FIREBASE_SERVICE_ACCOUNT_JSON);
+    let claims;
+    try { claims = await verifyIdToken(idToken, sa.project_id); }
+    catch (e) { return jsonRes({ error: 'Your session has expired. Sign in again, then try again.' }, 401); }
+
+    const uid = claims.sub;
+    const email = claims.email || '';
+    const token = await getAccessToken(sa);
+    const base = firestoreBase(sa);
+    const root = `projects/${sa.project_id}/databases/(default)/documents/`;
+
+    // Admin accounts cannot be removed from the app, so admin access is never lost by accident.
+    if (email && (await gfetch(`${base}/admins/${encodeURIComponent(email)}`, token)).ok) {
+      return jsonRes({ error: 'Admin accounts cannot be deleted from the app. Please contact the site owner.' }, 403);
+    }
+
+    // The same safety checks as the app, enforced again on the server.
+    const userDoc = await getDocObj(base, token, `users/${encodeURIComponent(uid)}`);
+    const balance = Number(userDoc && userDoc.data && userDoc.data.walletBalance) || 0;
+    if (balance > 0) {
+      return jsonRes({ error: `You still have GHS ${balance.toFixed(2)} in your wallet. Withdraw it first, then delete your account.` }, 409);
+    }
+    const liveAsChallenger = await firestoreQuery(base, token, null, 'challenges', [DEL_EQ('challengerId', uid), DEL_EQ('status', 'active')]);
+    const liveAsOpponent = await firestoreQuery(base, token, null, 'challenges', [DEL_EQ('opponentId', uid), DEL_EQ('status', 'active')]);
+    if (liveAsChallenger.length || liveAsOpponent.length) {
+      return jsonRes({ error: 'You have an active challenge. Finish or report it first, then delete your account.' }, 409);
+    }
+
+    const counts = {};
+    counts.notifications = await purgeQuery(base, token, `users/${encodeURIComponent(uid)}`, 'notifications', []);
+    counts.profile = await deleteNames(base, token, [root + 'users/' + encodeURIComponent(uid)]);
+    counts.verificationPhotos = await purgeQuery(base, token, null, 'verificationRequests', [DEL_EQ('uid', uid)]);
+    counts.feedback = await purgeQuery(base, token, null, 'feedback', [DEL_EQ('userId', uid)]);
+
+    // Support tickets: delete each ticket together with its messages.
+    const tickets = await firestoreQuery(base, token, null, 'supportTickets', [DEL_EQ('uid', uid)]);
+    for (const name of tickets) {
+      const ticketPath = name.split('/documents/')[1];
+      counts.supportMessages = (counts.supportMessages || 0) + await purgeQuery(base, token, ticketPath, 'messages', []);
+      counts.supportTickets = (counts.supportTickets || 0) + await deleteNames(base, token, [name]);
+    }
+
+    counts.badges = await purgeQuery(base, token, null, 'playerBadges', [DEL_EQ('userId', uid)]);
+    counts.predictions = await purgeQuery(base, token, null, 'predictions', [DEL_EQ('userId', uid)]);
+    counts.clanMemberships = await purgeQuery(base, token, null, 'clanMembers', [DEL_EQ('userId', uid)]);
+    counts.matchmaking = await deleteNames(base, token, [root + 'matchmakingQueue/' + encodeURIComponent(uid)]);
+    counts.tournamentChatMembership = await purgeQuery(base, token, null, 'tournamentChatMembers', [DEL_EQ('uid', uid)]);
+    counts.chatMessages = await purgeQuery(base, token, null, 'messages', [DEL_EQ('senderId', uid)], true);
+    counts.directMessages = await purgeQuery(base, token, null, 'directMessages', [DEL_EQ('senderId', uid)]);
+    counts.callRecords = await purgeQuery(base, token, null, 'calls', [DEL_EQ('callerId', uid)]);
+
+    return jsonRes({ ok: true, deleted: counts });
+  } catch (err) {
+    console.log('delete-my-account failed:', err && err.message);
+    return jsonRes({ error: 'Some of your data could not be deleted, so your account is still active. Please try again in a few minutes.' }, 500);
+  }
+}
+
 export default {
   async fetch(request, env, ctx) {
     const { pathname } = new URL(request.url);
@@ -817,6 +921,7 @@ export default {
     if (pathname === '/api/process-referral') return handleProcessReferral({ request, env });
     if (pathname === '/api/paystack-transfer') return handlePaystackTransfer({ request, env });
     if (pathname === '/api/wallet-adjust') return handleWalletAdjust({ request, env });
+    if (pathname === '/api/delete-my-account') return handleDeleteMyAccount({ request, env });
     return env.ASSETS.fetch(request); // everything else = normal static site files
   }
 };
