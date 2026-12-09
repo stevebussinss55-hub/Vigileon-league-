@@ -1065,6 +1065,30 @@ html.play-mode .hero-cta button[onclick*="challenges"]{display:none !important;}
 .vl-admin-tabs button:focus-visible{outline:2px solid var(--cyan,#34E6D8);outline-offset:2px;}
 .vl-admin-group[hidden]{display:none;}
 </style>
+<style id="vl-messages-css">
+/* ---- Editing and deleting your own chat messages ---- */
+.vl-msg-actions{display:flex;gap:10px;justify-content:flex-end;margin-top:3px;}
+.vl-msg-actions button{background:none;border:0;padding:2px 4px;color:var(--muted,#8A96A8);font:600 11px/1.2 'Inter',system-ui,sans-serif;cursor:pointer;text-decoration:underline;}
+.vl-msg-actions button:hover{color:var(--text,#E8EEF5);}
+.vl-msg-actions button:focus-visible{outline:2px solid var(--cyan,#34E6D8);outline-offset:2px;}
+.vl-edited{font-size:10px;opacity:.7;margin-left:6px;}
+.vl-deleted{font-style:italic;opacity:.75;}
+.vl-prompt-text{width:100%;min-height:90px;max-height:50vh;resize:vertical;border-radius:10px;border:1px solid #334155;background:#0B0F14;color:#E8EEF5;padding:10px 12px;font:400 14px/1.45 'Inter',system-ui,sans-serif;box-sizing:border-box;margin:0 0 14px;}
+.vl-prompt-text:focus{outline:2px solid #34E6D8;outline-offset:1px;}
+</style>
+<style id="vl-schedule-css">
+/* ---- Match time and opponent contact ---- */
+.vl-sched{border:1px solid var(--line,#243041);border-radius:10px;padding:10px 12px;margin:10px 0 2px;font:400 13px/1.45 'Inter',system-ui,sans-serif;background:var(--panel-2,#182230);color:var(--text,#E8EEF5);}
+.vl-sched-title{font-weight:700;font-size:12px;letter-spacing:.3px;text-transform:uppercase;color:var(--muted,#8A96A8);margin-bottom:4px;}
+.vl-sched-status{margin-bottom:8px;}
+.vl-sched-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:6px;}
+.vl-sched-input{padding:8px 10px;border-radius:8px;border:1px solid var(--line,#243041);background:var(--bg,#0B0F14);color:var(--text,#E8EEF5);font:inherit;}
+.vl-sched-btn{padding:8px 12px;border-radius:8px;border:1px solid var(--line,#243041);background:transparent;color:var(--text,#E8EEF5);font:600 12px/1 'Inter',system-ui,sans-serif;cursor:pointer;}
+.vl-sched-btn.vl-primary{background:var(--lime,#C8FF3D);border-color:var(--lime,#C8FF3D);color:#0B0F14;}
+.vl-sched-btn:disabled{opacity:.6;cursor:not-allowed;}
+.vl-sched-btn:focus-visible,.vl-sched-input:focus-visible{outline:2px solid var(--cyan,#34E6D8);outline-offset:2px;}
+.vl-sched-hint{font-size:11px;color:var(--muted,#8A96A8);margin-top:6px;}
+</style>
 </head>
 <body>
 <script>
@@ -8902,7 +8926,7 @@ const NOTIF_CATEGORY = {
   bracket_ready: 'tournaments',
   tournament_reminder: 'tournaments',
   verification_approved: 'account', verification_rejected: 'account',
-  challenge_chat: 'messages', dm: 'messages', call: 'messages', lobby_chat: 'messages'
+  challenge_chat: 'messages', dm: 'messages', call: 'messages', lobby_chat: 'messages', match_schedule: 'tournaments'
 };
 
 // Preferences only ever gate the OS-level push — the in-app Notifications page always gets
@@ -9217,6 +9241,7 @@ async function loadTournaments(){
         ${t.bracket ? `<button class="ghost" onclick="toggleBracket('${id}')">View bracket</button>` : ''}
         ${isAdmin && !t.bracket && entryCount >= 2 ? `<button class="ghost" style="color:var(--cyan);border-color:var(--cyan);" onclick="generateBracket('${id}')">Generate bracket now (override)</button>` : ''}
         ${isAdmin ? `<button class="ghost" onclick="startEditTournamentFromCache('${id}')">Edit</button>` : ''}
+        ${isAdmin ? `<button class="ghost" onclick="vlOpenEntries('${id}')">Entries</button>` : ''}
         ${isAdmin && !closed ? `<button class="ghost" onclick="closeTournament('${id}')">Close tournament</button>` : ''}
         ${isAdmin ? `<button class="ghost" style="color:var(--danger);border-color:var(--danger);" onclick="deleteTournament('${id}','${escapeHtml(t.name).replace(/'/g,"")}')">Delete</button>` : ''}
       </div>
@@ -11166,6 +11191,7 @@ function openChallengeChat(challengeId){
           <div style="background:${mine ? 'var(--lime)' : 'var(--bg)'};color:${mine ? '#0B0F14' : 'var(--text)'};border:1px solid var(--line);border-radius:10px;padding:8px 12px;font-size:14px;word-break:break-word;">${escapeHtml(m.text)}</div>
         </div>`;
       });
+      vlDecorateMessages(box, snap, `challenges/${challengeId}/messages`);
       box.scrollTop = box.scrollHeight;
     }, (err)=>{
       document.getElementById('challengeChatMessages').innerHTML = '<div class="empty-state">Could not load chat: ' + escapeHtml(err.message||String(err)) + '</div>';
@@ -11274,6 +11300,7 @@ async function openTournamentLobbyChat(tournamentId, tournamentName){
           <div style="background:${mine ? 'var(--lime)' : 'var(--bg)'};color:${mine ? '#0B0F14' : 'var(--text)'};border:1px solid var(--line);border-radius:10px;padding:8px 12px;font-size:14px;word-break:break-word;">${escapeHtml(m.text)}</div>
         </div>`;
       });
+      vlDecorateMessages(box, snap, `tournamentChats/${tournamentId}/messages`);
       box.scrollTop = box.scrollHeight;
     }, (err)=>{
       document.getElementById('lobbyChatMessages').innerHTML = '<div class="empty-state">Could not load lobby chat: ' + escapeHtml(err.message||String(err)) + '</div>';
@@ -11924,6 +11951,7 @@ async function openDmChat(otherUid, otherName){
           <div style="background:${mine ? 'var(--lime)' : 'var(--bg)'};color:${mine ? '#0B0F14' : 'var(--text)'};border:1px solid var(--line);border-radius:10px;padding:8px 12px;font-size:14px;word-break:break-word;">${escapeHtml(m.text)}</div>
         </div>`;
       });
+      vlDecorateMessages(box, snap, `directMessages/${dmChatId}/messages`);
       box.scrollTop = box.scrollHeight;
     }, (err)=>{
       document.getElementById('dmChatMessages').innerHTML = '<div class="empty-state">Could not load chat: ' + escapeHtml(err.message||String(err)) + '</div>';
@@ -13780,6 +13808,410 @@ else buildAllGamePickers();
       el.scrollIntoView({behavior:'smooth', block:'start'});
     }, 100);
   };
+})();
+</script>
+<script id="vl-messages-js">
+/* Edit and delete your own chat messages (challenge chat, lobby chat, direct messages). */
+function vlPromptText(title, current){
+  return new Promise(function(resolve){
+    var wrap = document.createElement('div');
+    wrap.className = 'vl-modal-wrap';
+    wrap.innerHTML = '<div class="vl-modal" role="dialog" aria-modal="true"><p class="vl-prompt-title"></p><textarea class="vl-prompt-text" maxlength="1000"></textarea><div class="vl-modal-actions"><button type="button" class="vl-btn-ghost">Cancel</button><button type="button" class="vl-btn-primary">Save</button></div></div>';
+    wrap.querySelector('.vl-prompt-title').textContent = title;
+    var ta = wrap.querySelector('textarea');
+    ta.value = current || '';
+    document.body.appendChild(wrap);
+    requestAnimationFrame(function(){ wrap.classList.add('show'); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); });
+    function done(v){
+      document.removeEventListener('keydown', onKey);
+      wrap.classList.remove('show');
+      setTimeout(function(){ wrap.remove(); }, 200);
+      resolve(v);
+    }
+    function onKey(e){ if(e.key === 'Escape') done(null); }
+    document.addEventListener('keydown', onKey);
+    wrap.querySelector('.vl-btn-ghost').onclick = function(){ done(null); };
+    wrap.querySelector('.vl-btn-primary').onclick = function(){ done(ta.value); };
+  });
+}
+
+async function vlEditMessage(collPath, docId, current){
+  const next = await vlPromptText('Edit your message', current);
+  if(next === null) return;
+  const t = next.trim();
+  if(!t){ alert('A message cannot be empty. Use Delete to remove it.'); return; }
+  if(t === String(current || '').trim()) return;
+  try{
+    await db.collection(collPath).doc(docId).update({
+      text: t.slice(0, 1000),
+      editedAt: firebase.firestore.FieldValue.serverTimestamp()
+    });
+  }catch(err){
+    alert('Could not save your edit: ' + err.message);
+  }
+}
+
+async function vlDeleteMessage(collPath, docId){
+  if(!(await vlConfirm('Delete this message? Others will see that it was deleted.'))) return;
+  try{
+    await db.collection(collPath).doc(docId).update({
+      text: '',
+      deleted: true,
+      deletedAt: firebase.firestore.FieldValue.serverTimestamp()
+    });
+  }catch(err){
+    alert('Could not delete the message: ' + err.message);
+  }
+}
+
+// Runs after a chat has been drawn: shows deleted and edited messages correctly, and adds
+// Edit and Delete under your own messages. Rows are drawn in the same order as the snapshot.
+function vlDecorateMessages(box, snap, collPath){
+  if(!box || !snap || snap.empty || !currentUser) return;
+  var docs = snap.docs;
+  Array.prototype.forEach.call(box.children, function(row, i){
+    var doc = docs[i];
+    if(!doc) return;
+    var m = doc.data();
+    var bubble = row.children[1];
+    if(!bubble) return;
+    if(m.deleted){
+      bubble.innerHTML = '<span class="vl-deleted">This message was deleted</span>';
+      return;
+    }
+    bubble.innerHTML = escapeHtml(m.text || '') + (m.editedAt ? '<span class="vl-edited">(edited)</span>' : '');
+    if(m.senderId === currentUser.uid){
+      var bar = document.createElement('div');
+      bar.className = 'vl-msg-actions';
+      bar.innerHTML = '<button type="button">Edit</button><button type="button">Delete</button>';
+      bar.children[0].onclick = function(){ vlEditMessage(collPath, doc.id, m.text || ''); };
+      bar.children[1].onclick = function(){ vlDeleteMessage(collPath, doc.id); };
+      row.appendChild(bar);
+    }
+  });
+}
+</script>
+<script id="vl-schedule-js">
+/* Agree a match time with your opponent, and message them (tournament brackets and 1v1 challenges). */
+function vlFmtTime(iso){
+  if(!iso) return '';
+  var d = new Date(iso);
+  if(isNaN(d.getTime())) return '';
+  return d.toLocaleString('en-GB', { weekday:'short', day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' });
+}
+async function vlLoadSchedule(key){
+  var snap = await db.collection('matchSchedules').doc(key).get();
+  return snap.exists ? snap.data() : null;
+}
+async function vlWriteSchedule(key, participants, names, patch){
+  var ref = db.collection('matchSchedules').doc(key);
+  var snap = await ref.get();
+  var data = Object.assign({}, patch, { updatedAt: firebase.firestore.FieldValue.serverTimestamp() });
+  if(snap.exists){
+    await ref.update(data);
+  } else {
+    await ref.set(Object.assign({ participants: participants, names: names }, data));
+  }
+}
+function vlPickerHTML(label){
+  return '<input type="datetime-local" class="vl-sched-input" data-role="pick" aria-label="Choose a date and time">'
+       + '<button type="button" class="vl-sched-btn" data-act="propose">' + label + '</button>';
+}
+function vlMountSchedule(host, key, participants, names, otherUid, otherName, opts){
+  opts = opts || {};
+  if(!currentUser) return;
+  var me = currentUser.uid;
+  var other = otherName || 'your opponent';
+  host.innerHTML = '<div class="vl-sched"><div class="vl-sched-title">Match time</div><div class="vl-sched-status">Loading…</div></div>';
+
+  async function paint(){
+    var s = null;
+    try { s = await vlLoadSchedule(key); }
+    catch(err){
+      host.querySelector('.vl-sched-status').textContent = 'Could not load the match time. Please try again later.';
+      return;
+    }
+    var statusText, controls;
+    if(!s || !s.status){
+      statusText = 'No time agreed yet. Propose a time to play.';
+      controls = vlPickerHTML('Propose time');
+    } else if(s.status === 'agreed'){
+      statusText = '✅ Agreed: ' + vlFmtTime(s.agreedTime);
+      controls = vlPickerHTML('Change time');
+    } else if(s.proposedBy === me){
+      statusText = 'You proposed ' + vlFmtTime(s.proposedTime) + '. Waiting for ' + escapeHtml(other) + ' to accept.';
+      controls = vlPickerHTML('Change time');
+    } else {
+      statusText = escapeHtml(other) + ' proposed ' + vlFmtTime(s.proposedTime) + '.';
+      controls = '<button type="button" class="vl-sched-btn vl-primary" data-act="accept">Accept this time</button>' + vlPickerHTML('Suggest another');
+    }
+    var footer = '<div class="vl-sched-row">'
+      + (opts.message && otherUid ? '<button type="button" class="vl-sched-btn" data-act="message">Message ' + escapeHtml(other) + '</button>' : '')
+      + '<button type="button" class="vl-sched-btn" disabled title="Coming soon">WhatsApp · coming soon</button>'
+      + '</div>'
+      + '<div class="vl-sched-hint">Agree a time here so you both know when to play. WhatsApp contact is coming soon.</div>';
+    host.innerHTML = '<div class="vl-sched"><div class="vl-sched-title">Match time</div>'
+      + '<div class="vl-sched-status">' + statusText + '</div>'
+      + '<div class="vl-sched-row">' + controls + '</div>'
+      + footer + '</div>';
+    bind(s);
+  }
+
+  function bind(s){
+    var msgBtn = host.querySelector('[data-act="message"]');
+    if(msgBtn) msgBtn.onclick = function(){ openDmChat(otherUid, otherName); };
+    var accept = host.querySelector('[data-act="accept"]');
+    if(accept) accept.onclick = async function(){
+      try{
+        await vlWriteSchedule(key, participants, names, { status: 'agreed', agreedTime: s.proposedTime });
+        if(otherUid) notifyPlayer(otherUid, { type:'match_schedule', title:'Match time agreed', body: 'You agreed to play at ' + vlFmtTime(s.proposedTime) + '.', url:'/#tournaments' });
+        paint();
+      }catch(err){ alert('Could not save the time: ' + err.message); }
+    };
+    var propose = host.querySelector('[data-act="propose"]');
+    if(propose) propose.onclick = async function(){
+      var input = host.querySelector('[data-role="pick"]');
+      if(!input || !input.value){ alert('Pick a date and time first.'); return; }
+      var when = new Date(input.value);
+      if(isNaN(when.getTime()) || when.getTime() <= Date.now()){ alert('Pick a time in the future.'); return; }
+      var iso = when.toISOString();
+      try{
+        var myName = await getMyGamertag();
+        await vlWriteSchedule(key, participants, names, { status: 'proposed', proposedTime: iso, proposedBy: me, agreedTime: null });
+        if(otherUid) notifyPlayer(otherUid, { type:'match_schedule', title:'Match time proposed', body: (myName || 'Your opponent') + ' suggests ' + vlFmtTime(iso) + '. Open the app to accept or suggest another time.', url:'/#tournaments' });
+        paint();
+      }catch(err){ alert('Could not save the time: ' + err.message); }
+    };
+  }
+  paint();
+}
+
+// Tournament bracket: a panel under each of your own open matches.
+function vlMountBracketExtras(tournamentId){
+  if(!currentUser) return;
+  var t = tournamentsCache[tournamentId];
+  if(!t || !t.bracket) return;
+  var wrap = document.querySelector('#bracket-' + tournamentId + ' .bracket-wrap');
+  if(!wrap) return;
+  var rounds = t.bracket.rounds;
+  Array.prototype.forEach.call(wrap.children, function(roundEl, ri){
+    var rd = rounds[ri];
+    if(!rd) return;
+    Array.prototype.forEach.call(roundEl.querySelectorAll('.bracket-match'), function(mEl, mi){
+      var m = rd.matches[mi];
+      if(!m || !m.p1 || !m.p2 || m.winner || m.p1.isBye || m.p2.isBye) return;
+      if(m.p1.uid !== currentUser.uid && m.p2.uid !== currentUser.uid) return;
+      var meIsP1 = m.p1.uid === currentUser.uid;
+      var opp = meIsP1 ? m.p2 : m.p1;
+      var host = document.createElement('div');
+      mEl.appendChild(host);
+      var names = {}; names[m.p1.uid] = m.p1.name; names[m.p2.uid] = m.p2.name;
+      vlMountSchedule(host, 't_' + tournamentId + '_r' + ri + '_m' + mi, [m.p1.uid, m.p2.uid], names, opp.uid, opp.name, { message: true });
+    });
+  });
+}
+
+// 1v1 challenge: the time panel sits above the chat messages.
+function vlMountChallengeSchedule(challengeId){
+  if(!currentUser) return;
+  var modal = document.getElementById('challengeChatModal');
+  if(!modal) return;
+  Array.prototype.forEach.call(modal.querySelectorAll('.vl-sched-host'), function(el){ el.remove(); });
+  var c = myChallengesCache[challengeId];
+  if(!c) return;
+  var box = document.getElementById('challengeChatMessages');
+  if(!box) return;
+  var host = document.createElement('div');
+  host.className = 'vl-sched-host';
+  box.parentElement.insertBefore(host, box);
+  var names = {}; names[c.challengerId] = c.challengerGamertag; names[c.opponentId] = c.opponentGamertag;
+  var otherUid = c.challengerId === currentUser.uid ? c.opponentId : c.challengerId;
+  var otherName = c.challengerId === currentUser.uid ? c.opponentGamertag : c.challengerGamertag;
+  vlMountSchedule(host, 'c_' + challengeId, [c.challengerId, c.opponentId], names, otherUid, otherName, { message: false });
+}
+
+(function(){
+  var origBracket = window.renderBracket;
+  window.renderBracket = function(tournamentId){
+    origBracket.apply(this, arguments);
+    vlMountBracketExtras(tournamentId);
+  };
+  var origChallenge = window.openChallengeChat;
+  window.openChallengeChat = function(challengeId){
+    origChallenge.apply(this, arguments);
+    vlMountChallengeSchedule(challengeId);
+  };
+})();
+</script>
+<script id="vl-entries-js">
+(function(){
+  if (window.__vlEntriesReady) return;
+  window.__vlEntriesReady = true;
+
+  // Admin-only tool: see every entry in one tournament, spot duplicates, remove entries.
+  function esc(s){ return escapeHtml(String(s == null ? '' : s)); }
+  function money(n){ return 'GH₵ ' + (Number(n) || 0).toFixed(2); }
+  function fmtDate(ts){
+    try{
+      var d = ts && ts.toDate ? ts.toDate() : null;
+      return d ? d.toLocaleString('en-GB', {day:'numeric', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit'}) : '—';
+    }catch(e){ return '—'; }
+  }
+
+  // Loads every entry for one tournament and works out duplicates.
+  // Per player, the keeper is their first PAID entry if they have one, otherwise their earliest entry.
+  async function loadEntries(tid){
+    var snap = await db.collection('tournamentEntries').where('tournamentId','==',tid).get();
+    var rows = [];
+    snap.forEach(function(doc){
+      var d = doc.data();
+      rows.push({
+        id: doc.id,
+        userId: d.userId || '',
+        gamertag: d.gamertag || '(no gamertag)',
+        email: d.userEmail || '',
+        amount: Number(d.amountGHS) || 0,
+        test: !!d.isTestEntry,
+        paidAt: d.paidAt || null,
+        ms: (d.paidAt && d.paidAt.toMillis) ? d.paidAt.toMillis() : 0,
+        dup: false
+      });
+    });
+    rows.sort(function(a, b){ return a.ms - b.ms; });
+    var groups = {};
+    rows.forEach(function(r){
+      if (!r.userId) return;
+      (groups[r.userId] = groups[r.userId] || []).push(r);
+    });
+    Object.keys(groups).forEach(function(uid){
+      var g = groups[uid];
+      if (g.length < 2) return;
+      var keeper = g.find(function(r){ return r.amount > 0; }) || g[0];
+      g.forEach(function(r){ r.dup = (r !== keeper); });
+    });
+    return rows;
+  }
+
+  function rowHTML(r){
+    var amount = r.test ? 'test entry (free)' : (r.amount > 0 ? money(r.amount) + ' paid' : 'free');
+    var flag = '';
+    if (r.dup) {
+      flag = r.amount > 0
+        ? '<span style="color:#ff6b6b;font-weight:700;">DUPLICATE · paid: refund manually</span>'
+        : '<span style="color:#ffb020;font-weight:700;">DUPLICATE · free</span>';
+    }
+    return '<div style="padding:10px 0;border-bottom:1px solid rgba(255,255,255,.12);display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;">'
+      + '<div style="min-width:0;flex:1 1 220px;">'
+      +   '<div style="font-weight:700;">' + esc(r.gamertag) + '</div>'
+      +   '<div style="font-size:12px;opacity:.75;word-break:break-all;">' + esc(r.email) + '</div>'
+      +   '<div style="font-size:12px;opacity:.75;">' + esc(amount) + ' · joined ' + esc(fmtDate(r.paidAt)) + '</div>'
+      +   (flag ? '<div style="font-size:12px;margin-top:3px;">' + flag + '</div>' : '')
+      + '</div>'
+      + '<button type="button" class="vl-btn-ghost" data-ent-del="' + esc(r.id) + '">Remove</button>'
+      + '</div>';
+  }
+
+  function openEntries(tid){
+    var name = (window.tournamentsCache && tournamentsCache[tid] && tournamentsCache[tid].name) || 'Tournament';
+    var wrap = document.createElement('div');
+    wrap.className = 'vl-modal-wrap';
+    wrap.innerHTML =
+      '<div class="vl-modal" role="dialog" aria-modal="true" style="max-width:600px;width:100%;max-height:85vh;overflow:auto;text-align:left;">'
+      + '<h3 style="margin:0 0 4px;"></h3>'
+      + '<p class="vl-ent-sub" style="margin:0 0 10px;font-size:13px;opacity:.8;">Loading entries…</p>'
+      + '<div class="vl-ent-list"></div>'
+      + '<div class="vl-modal-actions" style="margin-top:14px;flex-wrap:wrap;gap:8px;">'
+      +   '<button type="button" class="vl-btn-ghost" data-ent-close>Close</button>'
+      +   '<button type="button" class="vl-btn-primary" data-ent-dedupe>Remove free duplicates</button>'
+      + '</div></div>';
+    wrap.querySelector('h3').textContent = 'Entries · ' + name;
+    document.body.appendChild(wrap);
+    requestAnimationFrame(function(){ wrap.classList.add('show'); });
+
+    var state = { rows: [] };
+
+    function close(){
+      document.removeEventListener('keydown', onKey);
+      wrap.classList.remove('show');
+      setTimeout(function(){ wrap.remove(); }, 200);
+    }
+    function onKey(e){ if (e.key === 'Escape') close(); }
+    document.addEventListener('keydown', onKey);
+
+    async function paint(){
+      try{
+        state.rows = await loadEntries(tid);
+      }catch(err){
+        wrap.querySelector('.vl-ent-list').textContent = 'Could not load entries: ' + err.message;
+        return;
+      }
+      var dups = state.rows.filter(function(r){ return r.dup; });
+      var freeDups = dups.filter(function(r){ return r.amount <= 0; });
+      var paidDups = dups.length - freeDups.length;
+      var sub = state.rows.length + ' entr' + (state.rows.length === 1 ? 'y' : 'ies')
+        + ' · ' + dups.length + ' duplicate' + (dups.length === 1 ? '' : 's');
+      if (paidDups) sub += ' (' + paidDups + ' paid: refund manually)';
+      wrap.querySelector('.vl-ent-sub').textContent = sub;
+      wrap.querySelector('.vl-ent-list').innerHTML = state.rows.length
+        ? state.rows.map(rowHTML).join('')
+        : '<p style="opacity:.8;">No entries yet.</p>';
+      var btn = wrap.querySelector('[data-ent-dedupe]');
+      btn.disabled = freeDups.length === 0;
+      btn.textContent = freeDups.length
+        ? 'Remove ' + freeDups.length + ' free duplicate' + (freeDups.length === 1 ? '' : 's')
+        : 'No free duplicates';
+    }
+
+    wrap.addEventListener('click', async function(e){
+      if (e.target.closest('[data-ent-close]')) return close();
+
+      var delBtn = e.target.closest('[data-ent-del]');
+      if (delBtn){
+        var row = state.rows.find(function(r){ return r.id === delBtn.getAttribute('data-ent-del'); });
+        if (!row) return;
+        var who = row.gamertag + (row.email ? ' (' + row.email + ')' : '');
+        var msg = row.amount > 0
+          ? 'Remove ' + who + ' from this tournament?\n\nThis is a PAID entry (' + money(row.amount) + '). Removing it does NOT refund the money. Refund them yourself if needed.'
+          : 'Remove ' + who + ' from this tournament?';
+        if (!(await vlConfirm(msg))) return;
+        try{
+          await db.collection('tournamentEntries').doc(row.id).delete();
+          alert('Entry removed.');
+          await paint();
+          loadTournaments();
+        }catch(err){
+          alert('Could not remove: ' + err.message);
+        }
+        return;
+      }
+
+      var dedupe = e.target.closest('[data-ent-dedupe]');
+      if (dedupe){
+        var free = state.rows.filter(function(r){ return r.dup && r.amount <= 0; });
+        if (!free.length) return;
+        var paidDup = state.rows.filter(function(r){ return r.dup && r.amount > 0; }).length;
+        var m = 'Remove ' + free.length + ' free duplicate entr' + (free.length === 1 ? 'y' : 'ies')
+          + '? The earliest entry for each player is kept.';
+        if (paidDup) m += '\n\n' + paidDup + ' paid duplicate' + (paidDup === 1 ? ' is' : 's are')
+          + ' NOT removed. Those players paid twice: refund them in Paystack, then remove the extra entry with its Remove button.';
+        if (!(await vlConfirm(m))) return;
+        try{
+          var batch = db.batch();
+          free.forEach(function(r){ batch.delete(db.collection('tournamentEntries').doc(r.id)); });
+          await batch.commit();
+          alert('Removed ' + free.length + ' duplicate' + (free.length === 1 ? '' : 's') + '.');
+          await paint();
+          loadTournaments();
+        }catch(err){
+          alert('Could not remove duplicates: ' + err.message);
+        }
+      }
+    });
+
+    paint();
+  }
+
+  window.vlOpenEntries = function(tid){ openEntries(tid); };
 })();
 </script>
 </body>
