@@ -9694,7 +9694,8 @@ async function confirmTournamentEntry(tournamentId, reference, feeGHS, isTestEnt
     if(isTestEntry){
       alert('Could not create the test entry: ' + err.message);
     } else if(!feeGHS || parseFloat(feeGHS) === 0){
-      alert('Could not join this free tournament (' + (err && err.code ? err.code : 'unknown error') + '). Please try again. If it keeps happening, send the admin this code and the gamertag you are joining with.');
+      const why = [err && err.code, err && err.message, err && err.name].filter(Boolean).join(' | ') || String(err);
+      alert('Could not join this free tournament. Error: ' + why + '. Please send this text to the admin, with the gamertag you are joining with.');
     } else {
       alert('Your payment went through (reference: ' + reference + ') but we could not automatically register your entry. Please send this reference to the admin so they can add you manually.');
     }
