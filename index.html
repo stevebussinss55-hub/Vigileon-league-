@@ -868,9 +868,15 @@ html.play-mode [data-money]{display:none !important;}
     display:flex;flex-direction:column;align-items:center;gap:14px;
     padding:0 max(24px, env(safe-area-inset-right)) max(32px, calc(env(safe-area-inset-bottom) + 20px)) max(24px, env(safe-area-inset-left));
   }
-  .splash-bar{width:min(280px,72vw);height:4px;border-radius:4px;background:rgba(255,255,255,0.22);overflow:hidden;}
-  .splash-bar span{display:block;height:100%;width:40%;border-radius:4px;background:linear-gradient(90deg,#C8FF3D,#34E6D8);animation:splashBar 1.3s ease-in-out infinite;}
-  .splash-text{color:#fff;font-size:12.5px;letter-spacing:2px;text-transform:uppercase;opacity:.9;font-family:'IBM Plex Mono',monospace;text-shadow:0 1px 8px rgba(0,0,0,0.6);}
+  .splash-bar{width:min(220px,62vw);height:3px;border-radius:3px;background:rgba(255,255,255,0.16);overflow:hidden;animation:splashIn .6s ease .2s both;}
+  .splash-bar span{display:block;height:100%;width:40%;border-radius:4px;background:linear-gradient(90deg,#C8FF3D,#34E6D8);animation:splashBar 1.6s cubic-bezier(.4,0,.2,1) infinite;}
+  .splash-text{display:flex;align-items:center;gap:2px;color:rgba(255,255,255,.92);font-size:12px;font-weight:500;letter-spacing:.6px;font-family:'Inter',system-ui,sans-serif;text-shadow:0 1px 8px rgba(0,0,0,0.6);animation:splashIn .6s ease .3s both;}
+  .splash-dots{display:inline-flex;gap:3px;margin-left:4px;}
+  .splash-dots i{width:3px;height:3px;border-radius:50%;background:#C8FF3D;display:inline-block;animation:splashDot 1.2s ease-in-out infinite;}
+  .splash-dots i:nth-child(2){animation-delay:.15s;}
+  .splash-dots i:nth-child(3){animation-delay:.3s;}
+  @keyframes splashDot{0%,80%,100%{opacity:.25;transform:translateY(0);}40%{opacity:1;transform:translateY(-2px);}}
+  @media (prefers-reduced-motion: reduce){ .splash-bar span,.splash-dots i{animation:none !important;} .splash-bar span{width:100%;opacity:.5;} }
   @keyframes splashBar{0%{transform:translateX(-110%);}100%{transform:translateX(260%);}}
   @keyframes splashIn{from{opacity:0;transform:scale(1.03);}to{opacity:1;transform:none;}}
 
@@ -1044,11 +1050,11 @@ html.play-mode .hero-cta button[onclick*="challenges"]{display:none !important;}
      browser load), stays for a few seconds while the real page loads underneath, then
      fades out on its own. Sits on top of everything via a very high z-index. -->
 <div id="splashScreen" aria-live="polite" aria-busy="true" aria-label="Loading Vigileon League">
-  <img class="splash-cover" src="/splash.jpg?v=2026-11-04" alt="">
+  <img class="splash-cover" src="/splash.jpg?v=2026-12-09" alt="">
   <div class="splash-shade" aria-hidden="true"></div>
   <div class="splash-footer">
     <div class="splash-bar" role="progressbar" aria-label="Loading"><span></span></div>
-    <div class="splash-text">Loading</div>
+    <div class="splash-text">Loading<span class="splash-dots" aria-hidden="true"><i></i><i></i><i></i></span></div>
   </div>
 </div>
 <style>@keyframes splashspin{ to { transform: rotate(360deg); } }</style>
