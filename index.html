@@ -9636,6 +9636,7 @@ async function joinTournamentOnce(tournamentId, feeGHS, tournamentName){
 }
 
 async function confirmTournamentEntry(tournamentId, reference, feeGHS, isTestEntry){
+  let entrySaved = false;
   try{
     const userDoc = await db.collection('users').doc(currentUser.uid).get();
     const gamertag = (userDoc.exists && userDoc.data().gamertag) || currentUser.email;
@@ -9651,6 +9652,7 @@ async function confirmTournamentEntry(tournamentId, reference, feeGHS, isTestEnt
       prizePaid: false,
       paidAt: firebase.firestore.FieldValue.serverTimestamp()
     });
+    entrySaved = true;
     // If several players filled the last place at the same moment, the extra entry is removed
     // (free and test entries) or flagged to the admin (paid, where money has already moved).
     const capSnap = await db.collection('tournaments').doc(tournamentId).get();
@@ -9681,6 +9683,9 @@ async function confirmTournamentEntry(tournamentId, reference, feeGHS, isTestEnt
     loadTournaments();
     loadOnboardingCard();
   }catch(err){
+    console.error('Tournament entry error:', err);
+    // The entry is already saved: a later step failed, so do not show a join failure.
+    if(entrySaved){ loadTournaments(); return; }
     if(err && err.code === 'already-exists'){
       alert("You've already joined this tournament.");
       loadTournaments();
@@ -9688,6 +9693,8 @@ async function confirmTournamentEntry(tournamentId, reference, feeGHS, isTestEnt
     }
     if(isTestEntry){
       alert('Could not create the test entry: ' + err.message);
+    } else if(!feeGHS || parseFloat(feeGHS) === 0){
+      alert('Could not join this free tournament (' + (err && err.code ? err.code : 'unknown error') + '). Please try again. If it keeps happening, send the admin this code and the gamertag you are joining with.');
     } else {
       alert('Your payment went through (reference: ' + reference + ') but we could not automatically register your entry. Please send this reference to the admin so they can add you manually.');
     }
@@ -12755,22 +12762,20 @@ let aiSpeakEnabled = false;
 try{ aiSpeakEnabled = localStorage.getItem('aiSpeakEnabled') === 'true'; }catch(e){}
 
 let cachedBestVoice = null;
+const FEMALE_VOICE = /female|samantha|zira|aria|jenny|\bava\b|siri|karen|moira|tessa|victoria|fiona|susan|hazel|kate|serena|google us english|catherine|allison|\bamy\b|joanna|salli|kendra|kimberly/i;
+const MALE_VOICE = /daniel|alex|david|mark|guy|ryan|george|fred|tom|oliver|arthur|rishi|thomas|liam|eric|google uk english male|male/i;
+function voiceQuality(v){ return /enhanced|premium|neural|natural|online/i.test(v.name) ? 1 : 0; }
+// Picks a male English voice. Female voices are skipped by name, so the assistant does not default to one.
 function pickBestVoice(){
   if(!('speechSynthesis' in window)) return null;
   const voices = window.speechSynthesis.getVoices();
   if(!voices.length) return null;
   const english = voices.filter(v=> v.lang && v.lang.toLowerCase().startsWith('en'));
   const pool = english.length ? english : voices;
-  // Prefer voices explicitly labelled as higher-quality, then a short list of well-known
-  // natural-sounding names available on common platforms, before falling back to whatever
-  // the browser considers its default.
-  const byQualityLabel = pool.find(v=> /enhanced|premium|neural|natural/i.test(v.name));
-  if(byQualityLabel) return byQualityLabel;
-  const knownGood = ['samantha','aria','jenny','ava','zira','google us english'];
-  const byKnownName = pool.find(v=> knownGood.some(n=> v.name.toLowerCase().includes(n)));
-  if(byKnownName) return byKnownName;
-  const byDefault = pool.find(v=> v.default);
-  return byDefault || pool[0];
+  const males = pool.filter(v=> !FEMALE_VOICE.test(v.name));
+  const known = males.filter(v=> MALE_VOICE.test(v.name)).sort((x,y)=> voiceQuality(y) - voiceQuality(x));
+  if(known.length) return known[0];
+  return males[0] || pool[0];
 }
 if('speechSynthesis' in window){
   // Voice list often loads asynchronously — empty on first call until this fires.
@@ -12793,18 +12798,31 @@ document.getElementById('aiSpeakToggle').addEventListener('click', ()=>{
   }
 });
 
+// Removes markdown, links and emoji so the voice does not read symbols out loud.
+function cleanForSpeech(text){
+  return String(text)
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/https?:\/\/\S+/g, 'link')
+    .replace(/[*_#`~>|]/g, ' ')
+    .replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
 function speakAiResponse(text){
   if(!aiSpeakEnabled || !('speechSynthesis' in window) || !text) return;
   try{
     window.speechSynthesis.cancel(); // never let two responses overlap
-    const utterance = new SpeechSynthesisUtterance(text);
     if(!cachedBestVoice) cachedBestVoice = pickBestVoice();
-    if(cachedBestVoice) utterance.voice = cachedBestVoice;
-    // Very slightly slower than default with a touch less pitch reads as calmer and more
-    // natural than the flat rate:1/pitch:1 default most browsers ship with.
-    utterance.rate = 0.96;
-    utterance.pitch = 0.98;
-    window.speechSynthesis.speak(utterance);
+    // One sentence at a time sounds more natural, and stops browsers cutting off long replies.
+    const sentences = cleanForSpeech(text).split(/(?<=[.!?])\s+/).filter(Boolean);
+    sentences.forEach(function(sentence){
+      const u = new SpeechSynthesisUtterance(sentence);
+      if(cachedBestVoice){ u.voice = cachedBestVoice; u.lang = cachedBestVoice.lang; }
+      u.rate = 0.92;   // a little slower, so it is easier to follow
+      u.pitch = 0.9;   // a little lower, for a man's voice
+      u.volume = 1;
+      window.speechSynthesis.speak(u);
+    });
   }catch(err){
     console.log('Read-aloud failed (non-blocking):', err);
   }
