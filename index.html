@@ -779,7 +779,7 @@ html.play-mode [data-money]{display:none !important;}
   @media(max-width:860px){
     .hero{grid-template-columns:1fr;gap:26px;padding:26px 22px;}
     .hero-art{order:-1;}
-    .hero-art img{max-width:240px;border-radius:20px;}
+    .hero-art img{width:100%;max-width:none;border-radius:22px;}
     .hero p{font-size:14.5px;margin-bottom:20px;}
   }
 
@@ -1748,6 +1748,33 @@ html.play-mode .hero-cta button[onclick*="challenges"]{display:none !important;}
     </div>
 
     <div class="card howcard">
+      <h3>Free tournaments</h3>
+      <ol>
+        <li>Some tournaments have no entry fee, and the prize is still paid to the winners, as listed on the tournament.</li>
+        <li>Each player can join a tournament once. Joining again just shows that you are already entered.</li>
+      </ol>
+      <h3>Your bracket</h3>
+      <ol>
+        <li>When a tournament fills or its start time passes, the admin makes the bracket. Players are paired at random, and some get a bye (a free pass to the next round).</li>
+        <li>Your bracket match shows your opponent. Play it, then tap <b>Report this match</b> with your screenshot.</li>
+        <li>Winners move on to the next round. The last winner is the champion.</li>
+        <li>If the admin removes a player, their unplayed match goes to their opponent. Results already reported stay as they are.</li>
+        <li>Once any result is in, a tournament is closed to new players, because its bracket has started.</li>
+      </ol>
+      <h3>Match times</h3>
+      <ol>
+        <li>In a bracket match or a 1v1 challenge, open <b>Match time</b> and propose a date and time.</li>
+        <li>Your opponent accepts it or suggests another time. Once you both agree, the time shows on both sides.</li>
+        <li>Use <b>Message opponent</b> to talk about the time. WhatsApp is coming soon.</li>
+        <li>If your opponent does not show up, message them, then tell the admin with your screenshot. Automatic forfeits are not in place yet.</li>
+      </ol>
+      <h3>Predictions and lobby chat</h3>
+      <ol>
+        <li><b>🔮 Predict</b> lets you pick who you think will win a tournament. You can pick, and change your pick, until the admin declares a winner.</li>
+        <li>When the winner is declared, everyone's predictions are scored.</li>
+        <li><b>Lobby Chat</b> is for players who joined the same tournament. Unread messages show a badge.</li>
+        <li>You can edit or delete your own messages in any chat. A deleted message shows as deleted.</li>
+      </ol>
       <h3>Rules & fair play</h3>
       <ol>
         <li>Entry fees are <b>non-refundable</b> once paid.</li>
@@ -2708,6 +2735,8 @@ html.play-mode .hero-cta button[onclick*="challenges"]{display:none !important;}
       <div class="empty-state" id="revenueEmpty" style="display:none;">No tournament entries yet.</div>
     </div>
 
+    <h2 style="margin-top:32px;">Win claims</h2>
+    <div class="card" id="adminWinClaims"><div class="empty-state" style="padding:12px;">Open this page to load win claims.</div></div>
     <h2 id="adminSectionMatches" style="margin-top:32px;">Pending Review — Ranked &amp; Open Tournaments</h2>
     <p class="subtitle">Confirm or reject submitted results. Confirming updates the leaderboard.</p>
     <div class="card">
@@ -9239,6 +9268,7 @@ async function loadTournaments(){
         <button class="ghost" onclick="toggleAnnouncements('${id}')">📰 News</button>
         <button class="ghost" onclick="togglePredictions('${id}')">🔮 Predict</button>
         ${t.bracket ? `<button class="ghost" onclick="toggleBracket('${id}')">View bracket</button>` : ''}
+        ${isAdmin && vlBracketOutOfDate(t, entryCount) ? `<div style="font-size:12.5px;color:var(--cyan);margin:4px 0;">The bracket has ${vlBracketPlayers(t.bracket)} players, but ${entryCount} have joined. Press Rebuild to include everyone.</div>` : ''}
         ${isAdmin && entryCount >= 2 ? `<button class="ghost" style="color:var(--cyan);border-color:var(--cyan);" onclick="generateBracket('${id}')">${t.bracket ? 'Rebuild bracket with all entries' : 'Generate bracket now (override)'}</button>` : ''}
         ${isAdmin ? `<button class="ghost" onclick="startEditTournamentFromCache('${id}')">Edit</button>` : ''}
         ${isAdmin ? `<button class="ghost" onclick="vlOpenEntries('${id}')">Entries</button>` : ''}
@@ -9275,7 +9305,8 @@ function formatTournamentDates(startsAt, endsAt){
 }
 
 /* ---------------- TOURNAMENT BRACKET ---------------- */
-async function generateBracket(tournamentId){
+async function generateBracket(tournamentId, opts){
+  const silent = !!(opts && opts.silent);
   const entriesSnap = await db.collection('tournamentEntries').where('tournamentId','==',tournamentId).get();
   let players = [];
   entriesSnap.forEach(doc=>{
@@ -9296,6 +9327,7 @@ async function generateBracket(tournamentId){
   while(bracketSize < size) bracketSize *= 2;
   const numByes = bracketSize - size;
 
+  if(!silent){
   // A bracket that already exists is rebuilt from every current entry. That clears its results,
   // so ask for a separate, clearer confirmation first.
   const bracketExists = !!((await db.collection('tournaments').doc(tournamentId).get()).data() || {}).bracket;
@@ -9304,6 +9336,7 @@ async function generateBracket(tournamentId){
   } else
   if(!(await vlConfirm('This normally happens automatically once the tournament is full or its start time passes — use this only if you want to force it early. Generate the bracket now? This randomly pairs all ' + size + ' joined players' + (numByes ? ' (with ' + numByes + ' random bye' + (numByes>1?'s':'') + ' since ' + size + " isn't a power of two — a bye means that player automatically advances to round 2 with no opponent)" : '') + '. It cannot be un-generated, only replaced by generating again (which reshuffles everyone).'))) return;
 
+  }
   const padded = players.slice();
   for(let i=0;i<numByes;i++) padded.push({uid:null, name:'BYE', isBye:true});
 
@@ -9350,7 +9383,7 @@ async function generateBracket(tournamentId){
   try{
     await db.collection('tournaments').doc(tournamentId).update({bracket: {size: bracketSize, rounds}});
     const t = tournamentsCache[tournamentId] || {};
-    players.forEach(p=>{
+    if(!silent) players.forEach(p=>{
       if(p.uid) notifyPlayer(p.uid, {
         type: 'bracket_ready',
         title: '🏆 Your bracket is up!',
@@ -9484,7 +9517,52 @@ function applyBracketWinner(bracket, roundIndex, matchIndex, winner){
     const slot = matchIndex % 2 === 0 ? 'p1' : 'p2';
     bracket.rounds[roundIndex+1].matches[nextMatchIndex][slot] = winner;
   }
+  vlResolveByes(bracket);
 }
+
+// A bracket counts as "in play" once any real match has a result. Byes do not count.
+function bracketHasResults(bracket){
+  return !!(bracket && bracket.rounds && bracket.rounds.some(r=> r.matches.some(m=> m.winner && !m.winner.isBye)));
+}
+// Real players in the first round (byes and removed slots are not players).
+function vlBracketPlayers(bracket){
+  const r0 = bracket && bracket.rounds && bracket.rounds[0];
+  if(!r0) return 0;
+  let n = 0;
+  r0.matches.forEach(m=>{ [m.p1, m.p2].forEach(p=>{ if(p && !p.isBye) n++; }); });
+  return n;
+}
+// True when the bracket was built before the current entries (e.g. someone joined afterwards).
+function vlBracketOutOfDate(t, entryCount){
+  return !!(t && t.bracket && !bracketHasResults(t.bracket) && vlBracketPlayers(t.bracket) !== entryCount);
+}
+// Moves a player forward when the other side of their match is a bye or a removed slot.
+// Repeats until nothing else changes.
+function vlResolveByes(bracket){
+  let changed = true;
+  while(changed){
+    changed = false;
+    bracket.rounds.forEach((round, ri)=>{
+      round.matches.forEach((m, mi)=>{
+        if(m.winner) return;
+        const a = m.p1, b = m.p2;
+        const aBye = !!(a && a.isBye), bBye = !!(b && b.isBye);
+        const aReal = !!(a && !a.isBye), bReal = !!(b && !b.isBye);
+        let w = null;
+        if(aReal && bBye) w = a;
+        else if(bReal && aBye) w = b;
+        else if(aBye && bBye) w = {uid:null, name:'Removed', isBye:true, removed:true};
+        if(!w) return;
+        m.winner = w; changed = true;
+        if(ri+1 < bracket.rounds.length){
+          const next = bracket.rounds[ri+1].matches[Math.floor(mi/2)];
+          next[mi % 2 === 0 ? 'p1' : 'p2'] = w;
+        }
+      });
+    });
+  }
+}
+
 
 // The other half of closing the loop: when an admin confirms a tournament match report, this
 // finds the matching unresolved bracket matchup (if the tournament even has a bracket, and
@@ -9583,6 +9661,7 @@ async function joinTournamentOnce(tournamentId, feeGHS, tournamentName){
   const freshDoc = await db.collection('tournaments').doc(tournamentId).get();
   if(!freshDoc.exists){ alert('This tournament no longer exists.'); loadTournaments(); return; }
   const freshData = freshDoc.data();
+  if(bracketHasResults(freshData.bracket)){ alert('The bracket is already in play, so new entries are closed. Ask an admin if you think this is a mistake.'); loadTournaments(); return; }
   if(freshData.status === 'closed'){ alert('This tournament has been closed to new entries.'); loadTournaments(); return; }
   if(freshData.endsAt && new Date(freshData.endsAt).getTime() < Date.now()){ alert('This tournament has already ended.'); loadTournaments(); return; }
   if(freshData.maxParticipants){
@@ -13081,48 +13160,40 @@ loadAnnouncementBanner();
   }
 
   /* ---------------- SITE UPDATE DETECTION ----------------
-     This is a static site with no build pipeline, so there's no automatic version number
-     to compare — instead of relying on someone remembering to bump a version string on
-     every deploy, this just fetches a fresh copy of this exact page in the background
-     and compares it byte-for-byte against what loaded when the tab opened. If they ever
-     differ, the file on the server has changed since — meaning a new version went out —
-     completely automatically, with nothing to remember on future updates. */
-  let siteBaselineHtml = null;
-  let updateBannerDismissed = false;
-
-  async function fetchOwnHtml(){
-    const res = await fetch(window.location.pathname + '?_v=' + Date.now(), { cache: 'no-store' });
-    return res.text();
-  }
-
-  async function captureSiteBaseline(){
-    try{ siteBaselineHtml = await fetchOwnHtml(); }
-    catch(err){ console.log('Could not capture update-check baseline (non-blocking):', err); }
-  }
+     The Cloudflare worker stamps this page with a build ID: a short hash of index.html.
+     The same ID is returned by /api/build-id. The ID only changes when index.html changes, so
+     the banner appears only after a real edit is deployed, and never on a normal visit. */
+  window.VL_BUILD = null; /*VL_BUILD*/
+  const RUNNING_BUILD = window.VL_BUILD || null;
+  let latestSeenBuild = null;
+  let dismissedForBuild = null;
 
   async function checkForSiteUpdate(){
-    if(!siteBaselineHtml || updateBannerDismissed) return;
+    if(!RUNNING_BUILD) return; // opened without the worker (e.g. a local file): nothing to compare
     try{
-      const latest = await fetchOwnHtml();
-      if(latest !== siteBaselineHtml){
-        document.getElementById('updateAvailableBanner').style.display = 'flex';
-      }
-    }catch(err){ /* offline or a network blip — just try again next interval */ }
+      const res = await fetch('/api/build-id?_=' + Date.now(), { cache: 'no-store' });
+      if(!res.ok) return;
+      const data = await res.json();
+      const latest = data && data.build;
+      if(!latest || latest === RUNNING_BUILD) return;   // same site as this page: no banner
+      latestSeenBuild = latest;
+      if(latest === dismissedForBuild) return;           // already dismissed for this update
+      document.getElementById('updateAvailableBanner').style.display = 'flex';
+    }catch(err){ /* offline or a blip: try again next time */ }
   }
 
-  captureSiteBaseline();
-  setInterval(checkForSiteUpdate, 5 * 60 * 1000); // re-check every 5 minutes while the tab is open
+  setInterval(checkForSiteUpdate, 60 * 1000); // check every minute while the tab is open
   document.addEventListener('visibilitychange', ()=>{
-    // Also check the moment someone switches back to this tab — the most likely time
-    // they'd actually notice and act on a "new version" prompt.
+    // Also check the moment someone switches back to this tab.
     if(document.visibilityState === 'visible') checkForSiteUpdate();
   });
+  checkForSiteUpdate();
 
   document.getElementById('refreshForUpdateBtn').addEventListener('click', ()=>{
     window.location.reload();
   });
   document.getElementById('dismissUpdateBannerBtn').addEventListener('click', ()=>{
-    updateBannerDismissed = true;
+    dismissedForBuild = latestSeenBuild;
     document.getElementById('updateAvailableBanner').style.display = 'none';
   });
 
@@ -13776,13 +13847,34 @@ else buildAllGamePickers();
   paintBack();
 })();
 </script>
+<style id="vl-admin-menu-css">
+  /* Admin menu: one vertical list of pages. Phone: collapsible. Desktop: always visible beside the page. */
+  .vl-admin-shell{display:block;}
+  .vl-admin-menu{background:var(--panel,#121A24);border:1px solid var(--line,#243041);border-radius:14px;padding:10px 12px;margin:0 0 14px;}
+  .vl-admin-menu-toggle{width:100%;text-align:left;background:var(--panel-2,#182230);border:1px solid var(--line,#243041);color:var(--text,#E8EEF5);padding:10px 12px;border-radius:10px;font:inherit;font-weight:700;cursor:pointer;}
+  .vl-admin-menu-list{display:none;max-height:60vh;overflow:auto;margin-top:8px;}
+  .vl-admin-menu.open .vl-admin-menu-list{display:block;}
+  .vl-admin-menu-group{margin:12px 0 4px;font-size:11px;letter-spacing:1.2px;text-transform:uppercase;color:var(--muted,#8A97A8);}
+  .vl-admin-menu-list button{display:block;width:100%;text-align:left;background:none;border:0;border-left:3px solid transparent;padding:8px 10px;color:var(--text,#E8EEF5);font:inherit;font-size:14px;border-radius:8px;cursor:pointer;}
+  .vl-admin-menu-list button[aria-current="page"]{background:var(--panel-2,#182230);border-left-color:var(--lime,#C8FF3D);font-weight:700;}
+  .vl-admin-menu-list button.vl-danger-item{color:var(--danger,#FF6B6B);}
+  .vl-admin-page[hidden]{display:none;}
+  @media (min-width: 900px){
+    .vl-admin-shell{display:grid;grid-template-columns:260px minmax(0,1fr);gap:22px;align-items:start;}
+    .vl-admin-menu{position:sticky;top:76px;margin:0;max-height:calc(100vh - 100px);overflow:auto;}
+    .vl-admin-menu-toggle{display:none;}
+    .vl-admin-menu-list{display:block;max-height:none;overflow:visible;margin-top:0;}
+  }
+</style>
 <script id="vl-admin-js">
 (function(){
   var view = document.getElementById('view-admin');
   if(!view) return;
+
+  // Every admin page is listed in one vertical menu. Clicking a page shows only that page.
   var GROUPS = [
     { id:'inbox',   label:'Inbox',            match:['Inbox','At a Glance'] },
-    { id:'reviews', label:'Reviews',          match:['Pending Review','Recently Reviewed','Player Reports','Player Feedback','Support Tickets'] },
+    { id:'reviews', label:'Reviews',          match:['Win claims','Pending Review','Recently Reviewed','Player Reports','Player Feedback','Support Tickets'] },
     { id:'players', label:'Players',          match:['Identity Verification','Admin Access','Manage 1v1 Challenges'] },
     { id:'money',   label:'Money',            match:['Payout Requests','Challenge Payout','Refunds Owed','Tournament Revenue','Referral Program'] },
     { id:'tools',   label:'Settings & tools', match:['Broadcast','Leaderboard Seasons','Anti-Cheat','Unanswered','Export Data','Flyer Generator'] },
@@ -13796,60 +13888,205 @@ else buildAllGamePickers();
     }
     return 'tools';
   }
-  var containers = {};
-  GROUPS.forEach(function(g){
-    var c = document.createElement('div');
-    c.className = 'vl-admin-group';
-    c.dataset.group = g.id;
-    c.hidden = true;
-    containers[g.id] = c;
-  });
-  var current = 'inbox';
-  var kids = Array.prototype.slice.call(view.children);
-  kids.forEach(function(node){
-    if(node.tagName === 'H2'){ current = groupFor(node.textContent.replace(/\s+/g,' ').trim()); }
-    containers[current].appendChild(node);
-  });
-  view.innerHTML = '';
-  var bar = document.createElement('nav');
-  bar.className = 'vl-admin-tabs';
-  bar.setAttribute('role','tablist');
-  bar.setAttribute('aria-label','Admin sections');
-  var buttons = {};
-  GROUPS.forEach(function(g){
-    var b = document.createElement('button');
-    b.type = 'button';
-    b.setAttribute('role','tab');
-    b.textContent = g.label;
-    if(g.id === 'danger') b.className = 'vl-danger-tab';
-    b.addEventListener('click', function(){ activate(g.id); });
-    buttons[g.id] = b;
-    bar.appendChild(b);
-  });
-  view.appendChild(bar);
-  GROUPS.forEach(function(g){ view.appendChild(containers[g.id]); });
+  function labelFor(title){ return title.replace(/^Pending Review — /, 'Review: '); }
 
-  function activate(id){
-    GROUPS.forEach(function(g){
-      containers[g.id].hidden = g.id !== id;
-      buttons[g.id].setAttribute('aria-selected', g.id === id ? 'true' : 'false');
+  // 1. Split the page into pages, one per heading (anything before the first heading is "Overview").
+  var pages = [];
+  var current = { title: 'Overview', nodes: [] };
+  Array.prototype.slice.call(view.children).forEach(function(node){
+    if(node.tagName === 'H2'){
+      if(current.nodes.length) pages.push(current);
+      current = { title: node.textContent.replace(/\s+/g,' ').trim(), nodes: [] };
+    }
+    current.nodes.push(node);
+  });
+  if(current.nodes.length) pages.push(current);
+
+  // 2. Build the shell: menu on the left (desktop) or a menu button above (phone), pages on the right.
+  view.innerHTML = '';
+  var shell = document.createElement('div');
+  shell.className = 'vl-admin-shell';
+  var menu = document.createElement('nav');
+  menu.className = 'vl-admin-menu';
+  menu.setAttribute('aria-label', 'Admin pages');
+  var toggle = document.createElement('button');
+  toggle.type = 'button';
+  toggle.className = 'vl-admin-menu-toggle';
+  var list = document.createElement('div');
+  list.className = 'vl-admin-menu-list';
+  var main = document.createElement('div');
+  main.className = 'vl-admin-main';
+
+  var buttons = [];
+  var pageEls = [];
+  GROUPS.forEach(function(g){
+    var items = pages.map(function(p, i){ return { p: p, i: i }; }).filter(function(x){ return groupFor(x.p.title) === g.id; });
+    if(!items.length) return;
+    var cap = document.createElement('div');
+    cap.className = 'vl-admin-menu-group';
+    cap.textContent = g.label;
+    list.appendChild(cap);
+    items.forEach(function(x){
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = labelFor(x.p.title);
+      if(g.id === 'danger') b.className = 'vl-danger-item';
+      b.addEventListener('click', function(){ activate(x.i, true); menu.classList.remove('open'); });
+      list.appendChild(b);
+      buttons[x.i] = b;
     });
-    try{ sessionStorage.setItem('vlAdminTab', id); }catch(e){}
+  });
+  pages.forEach(function(p, i){
+    var el = document.createElement('div');
+    el.className = 'vl-admin-page';
+    el.hidden = true;
+    p.nodes.forEach(function(n){ el.appendChild(n); });
+    main.appendChild(el);
+    pageEls[i] = el;
+  });
+  toggle.addEventListener('click', function(){ menu.classList.toggle('open'); });
+  menu.appendChild(toggle);
+  menu.appendChild(list);
+  shell.appendChild(menu);
+  shell.appendChild(main);
+  view.appendChild(shell);
+
+  function activate(i, remember){
+    if(!pageEls[i]) i = 0;
+    pageEls.forEach(function(el, k){ el.hidden = k !== i; });
+    buttons.forEach(function(b, k){
+      if(!b) return;
+      if(k === i) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+    });
+    toggle.textContent = '☰ Admin menu · ' + labelFor(pages[i].title);
+    if(remember){ try{ sessionStorage.setItem('vlAdminPageTitle', pages[i].title); }catch(e){} }
   }
   var saved = null;
-  try{ saved = sessionStorage.getItem('vlAdminTab'); }catch(e){}
-  activate(saved && containers[saved] ? saved : 'inbox');
+  try{ saved = sessionStorage.getItem('vlAdminPageTitle'); }catch(e){}
+  var startAt = 0;
+  pages.forEach(function(p, i){ if(saved && p.title === saved) startAt = i; });
+  if(!pages.length) return;
+  activate(startAt, false);
 
-  // Jumping to a section (from the inbox or the admin search) opens the right tab first.
+  // Jumping to a section (from the inbox or the admin search) opens its page first.
   window.adminScrollTo = function(sectionId){
     showView('admin');
     setTimeout(function(){
       var el = document.getElementById(sectionId);
       if(!el) return;
-      var g = el.closest('.vl-admin-group');
-      if(g) activate(g.dataset.group);
+      var page = el.closest('.vl-admin-page');
+      if(page){
+        var idx = pageEls.indexOf(page);
+        if(idx !== -1) activate(idx, true);
+      }
       el.scrollIntoView({behavior:'smooth', block:'start'});
     }, 100);
+  };
+})();
+
+/* ---------------- WIN CLAIMS (admin decides) ----------------
+   Lists every waiting win claim, for bracket matches and 1v1 challenges. Confirming records the result;
+   rejecting leaves the match open. Only admins can read or decide these. */
+function winClaimRowHTML(key, s){
+  var claimer = s.forfeitClaimBy;
+  var other = (s.participants || []).find(function(u){ return u !== claimer; });
+  var claimerName = (s.names && s.names[claimer]) || 'Player';
+  var otherName = (s.names && s.names[other]) || 'Opponent';
+  var kind = key.indexOf('c_') === 0 ? '1v1 challenge' : 'Tournament match';
+  var when = s.forfeitClaimAt && s.forfeitClaimAt.toDate ? s.forfeitClaimAt.toDate().toLocaleString('en-GB', {day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'}) : '';
+  return '<div class="vl-claim-row" style="padding:12px 0;border-bottom:1px solid var(--line,#243041);">'
+    + '<div style="font-weight:700;">' + escapeHtml(claimerName) + ' claims a win over ' + escapeHtml(otherName) + '</div>'
+    + '<div style="font-size:12.5px;opacity:.8;">' + escapeHtml(kind) + ' · start ' + escapeHtml(vlFmtTime(vlAgreedIso(s)) || '—') + ' · claimed ' + escapeHtml(when) + '</div>'
+    + '<div class="vl-sched-row" style="margin-top:8px;">'
+    + '<button type="button" class="vl-sched-btn vl-primary" data-claim-act="confirm" data-claim-key="' + escapeHtml(key) + '">Confirm win for ' + escapeHtml(claimerName) + '</button>'
+    + '<button type="button" class="vl-sched-btn" data-claim-act="reject" data-claim-key="' + escapeHtml(key) + '">Reject claim</button>'
+    + '</div></div>';
+}
+
+async function loadWinClaims(){
+  var box = document.getElementById('adminWinClaims');
+  if(!box || !isAdmin) return;
+  box.innerHTML = '<div class="empty-state" style="padding:12px;">Loading…</div>';
+  try{
+    var snap = await db.collection('matchSchedules').where('forfeitClaimBy', '!=', null).get();
+    var html = '';
+    snap.forEach(function(doc){
+      var s = doc.data();
+      if(!s.forfeitDecision) html += winClaimRowHTML(doc.id, s);
+    });
+    box.innerHTML = html || '<div class="empty-state" style="padding:12px;">No win claims waiting.</div>';
+  }catch(err){
+    box.innerHTML = '<div class="empty-state" style="padding:12px;">Could not load win claims: ' + escapeHtml(err.message) + '</div>';
+  }
+}
+
+async function adminDecideWinClaim(key, confirmWin){
+  var ref = db.collection('matchSchedules').doc(key);
+  var snap = await ref.get();
+  var s = snap.exists ? snap.data() : null;
+  if(!s || !s.forfeitClaimBy || s.forfeitDecision){ alert('This claim was already decided.'); loadWinClaims(); return; }
+  var claimer = s.forfeitClaimBy;
+  var other = (s.participants || []).find(function(u){ return u !== claimer; });
+  var claimerName = (s.names && s.names[claimer]) || 'the claiming player';
+  if(!confirmWin){
+    if(!(await vlConfirm('Reject the claim from ' + claimerName + '? The match stays open.'))) return;
+    try{
+      await ref.update({ forfeitDecision: 'rejected', forfeitDecidedAt: firebase.firestore.FieldValue.serverTimestamp(), updatedAt: firebase.firestore.FieldValue.serverTimestamp() });
+      notifyPlayer(claimer, { type:'match_schedule', title:'Win claim not accepted', body:'The admin did not accept your win claim. The match stays open.', url:'/#tournaments' });
+      loadWinClaims();
+    }catch(err){ alert('Could not reject: ' + err.message); }
+    return;
+  }
+  if(!(await vlConfirm('Confirm the win for ' + claimerName + '? This records the result.'))) return;
+  try{
+    if(key.indexOf('t_') === 0){
+      var m = key.match(/^t_(.+)_r(\d+)_m(\d+)$/);
+      if(!m) throw new Error('Unknown match.');
+      var tid = m[1], ri = parseInt(m[2], 10), mi = parseInt(m[3], 10);
+      var tref = db.collection('tournaments').doc(tid);
+      var tdoc = await tref.get();
+      if(!tdoc.exists || !tdoc.data().bracket) throw new Error('The bracket was not found.');
+      var bracket = JSON.parse(JSON.stringify(tdoc.data().bracket));
+      var mm = bracket.rounds[ri].matches[mi];
+      if(mm.winner) throw new Error('This match already has a result.');
+      var side = (mm.p1 && mm.p1.uid === claimer) ? mm.p1 : ((mm.p2 && mm.p2.uid === claimer) ? mm.p2 : null);
+      if(!side) throw new Error('The claiming player is no longer in this match.');
+      applyBracketWinner(bracket, ri, mi, side);
+      await tref.update({ bracket: bracket });
+      if(tournamentsCache[tid]) tournamentsCache[tid].bracket = bracket;
+    } else if(key.indexOf('c_') === 0){
+      var cid = key.slice(2);
+      var cdoc = await db.collection('challenges').doc(cid).get();
+      if(!cdoc.exists) throw new Error('The challenge was not found.');
+      if(cdoc.data().status === 'completed') throw new Error('This challenge is already completed.');
+      await completeChallenge({ challengeId: cid, result: 'win', userId: claimer, opponentUserId: other });
+      var after = await db.collection('challenges').doc(cid).get();
+      if(!after.exists || after.data().status !== 'completed') throw new Error('The challenge could not be completed. Try again.');
+    } else {
+      throw new Error('Unknown claim.');
+    }
+    await ref.update({ forfeitDecision: 'confirmed', forfeitDecidedAt: firebase.firestore.FieldValue.serverTimestamp(), updatedAt: firebase.firestore.FieldValue.serverTimestamp() });
+    notifyPlayer(claimer, { type:'match_schedule', title:'Win confirmed', body:'The admin confirmed your win.', url:'/#tournaments' });
+    if(other) notifyPlayer(other, { type:'match_schedule', title:'Result recorded', body:'The admin recorded a win for ' + claimerName + ' because the match did not start.', url:'/#tournaments' });
+    loadWinClaims();
+    loadTournaments();
+  }catch(err){ alert('Could not confirm: ' + err.message); loadWinClaims(); }
+}
+
+(function(){
+  var box = document.getElementById('adminWinClaims');
+  if(box){
+    box.addEventListener('click', function(e){
+      var btn = e.target.closest('[data-claim-act]');
+      if(!btn) return;
+      adminDecideWinClaim(btn.getAttribute('data-claim-key'), btn.getAttribute('data-claim-act') === 'confirm');
+    });
+  }
+  var origShow = window.showView;
+  window.showView = function(v){
+    var r = origShow.apply(this, arguments);
+    if(v === 'admin') loadWinClaims();
+    return r;
   };
 })();
 </script>
@@ -13935,13 +14172,26 @@ function vlDecorateMessages(box, snap, collPath){
 }
 </script>
 <script id="vl-schedule-js">
-/* Agree a match time with your opponent, and message them (tournament brackets and 1v1 challenges). */
+/* Agree a match time, check in when ready, and (bracket matches) claim a win if the other player does not show.
+   Admins decide every win claim from the bracket. */
+var VL_CLAIM_WAIT_MS = 10 * 60 * 1000;
+
 function vlFmtTime(iso){
   if(!iso) return '';
   var d = new Date(iso);
   if(isNaN(d.getTime())) return '';
   return d.toLocaleString('en-GB', { weekday:'short', day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' });
 }
+function vlFmtCountdown(ms){
+  var mins = Math.floor(ms / 60000), hrs = Math.floor(mins / 60), days = Math.floor(hrs / 24);
+  if(days > 0) return days + 'd ' + (hrs % 24) + 'h';
+  if(hrs > 0) return hrs + 'h ' + (mins % 60) + 'm';
+  return Math.max(1, mins) + ' min';
+}
+function vlAgreedMs(s){ return (s && s.agreedAtTs && typeof s.agreedAtTs.toMillis === 'function') ? s.agreedAtTs.toMillis() : 0; }
+function vlAgreedIso(s){ var ms = vlAgreedMs(s); return ms ? new Date(ms).toISOString() : null; }
+function vlReadyList(s){ return (s && Array.isArray(s.readyUids)) ? s.readyUids : []; }
+
 async function vlLoadSchedule(key){
   var snap = await db.collection('matchSchedules').doc(key).get();
   return snap.exists ? snap.data() : null;
@@ -13960,11 +14210,55 @@ function vlPickerHTML(label){
   return '<input type="datetime-local" class="vl-sched-input" data-role="pick" aria-label="Choose a date and time">'
        + '<button type="button" class="vl-sched-btn" data-act="propose">' + label + '</button>';
 }
+
+// Check-in, countdown and win-claim block, shown once a time is agreed.
+function vlPlayHTML(s, me, other, otherUid, opts){
+  var now = Date.now();
+  var start = vlAgreedMs(s);
+  // Without a checked start time there is no countdown, no check-in and no claim.
+  if(!start) return '<div class="vl-sched-hint">Agree the time again to turn on check-in and win claims.</div>';
+  var ready = vlReadyList(s);
+  var iAmReady = ready.indexOf(me) !== -1;
+  var otherReady = !!otherUid && ready.indexOf(otherUid) !== -1;
+  var html = '';
+  if(now < start){
+    html += '<div class="vl-sched-status">⏳ Starts in <span class="vl-countdown">' + vlFmtCountdown(start - now) + '</span></div>';
+  } else {
+    html += '<div class="vl-sched-status">🎮 Time to play.</div>';
+  }
+  html += '<div class="vl-sched-row">'
+        + (iAmReady
+            ? '<span class="vl-sched-btn" style="opacity:.85;">✅ You are ready</span>'
+            : '<button type="button" class="vl-sched-btn vl-primary" data-act="ready">I\'m ready</button>')
+        + '</div>';
+  html += '<div class="vl-sched-hint">' + escapeHtml(other) + (otherReady ? ' is ready.' : ' is not ready yet.') + '</div>';
+
+  if(opts.forfeit){
+    var claimAt = start + VL_CLAIM_WAIT_MS;
+    if(s.forfeitDecision === 'confirmed'){
+      html += '<div class="vl-sched-hint">The admin confirmed the win.</div>';
+    } else if(s.forfeitDecision === 'rejected'){
+      html += '<div class="vl-sched-hint">The admin reviewed the win claim and did not accept it. The match stays open. Message each other to sort it out.</div>';
+    } else if(s.forfeitClaimBy){
+      html += '<div class="vl-sched-hint">' + (s.forfeitClaimBy === me
+        ? 'You claimed the win. The admin will check it.'
+        : escapeHtml(other) + ' claimed the win because you did not check in. The admin will check it.') + '</div>';
+    } else if(iAmReady && !otherReady && now >= claimAt){
+      html += '<div class="vl-sched-row"><button type="button" class="vl-sched-btn" data-act="claim">Claim win: ' + escapeHtml(other) + ' did not show</button></div>'
+            + '<div class="vl-sched-hint">The admin checks every claim before the result is recorded.</div>';
+    } else if(iAmReady && !otherReady){
+      html += '<div class="vl-sched-hint">If ' + escapeHtml(other) + ' has not checked in by ' + vlFmtTime(new Date(claimAt).toISOString()) + ', you can claim the win here.</div>';
+    }
+  }
+  return html;
+}
+
 function vlMountSchedule(host, key, participants, names, otherUid, otherName, opts){
   opts = opts || {};
   if(!currentUser) return;
   var me = currentUser.uid;
   var other = otherName || 'your opponent';
+  var lastS = null;
   host.innerHTML = '<div class="vl-sched"><div class="vl-sched-title">Match time</div><div class="vl-sched-status">Loading…</div></div>';
 
   async function paint(){
@@ -13974,13 +14268,15 @@ function vlMountSchedule(host, key, participants, names, otherUid, otherName, op
       host.querySelector('.vl-sched-status').textContent = 'Could not load the match time. Please try again later.';
       return;
     }
-    var statusText, controls;
+    lastS = s;
+    var statusText, controls, extra = '';
     if(!s || !s.status){
       statusText = 'No time agreed yet. Propose a time to play.';
       controls = vlPickerHTML('Propose time');
     } else if(s.status === 'agreed'){
-      statusText = '✅ Agreed: ' + vlFmtTime(s.agreedTime);
+      statusText = '✅ Agreed: ' + vlFmtTime(vlAgreedIso(s));
       controls = vlPickerHTML('Change time');
+      extra = vlPlayHTML(s, me, other, otherUid, opts);
     } else if(s.proposedBy === me){
       statusText = 'You proposed ' + vlFmtTime(s.proposedTime) + '. Waiting for ' + escapeHtml(other) + ' to accept.';
       controls = vlPickerHTML('Change time');
@@ -13996,6 +14292,7 @@ function vlMountSchedule(host, key, participants, names, otherUid, otherName, op
     host.innerHTML = '<div class="vl-sched"><div class="vl-sched-title">Match time</div>'
       + '<div class="vl-sched-status">' + statusText + '</div>'
       + '<div class="vl-sched-row">' + controls + '</div>'
+      + extra
       + footer + '</div>';
     bind(s);
   }
@@ -14003,16 +14300,26 @@ function vlMountSchedule(host, key, participants, names, otherUid, otherName, op
   function bind(s){
     var msgBtn = host.querySelector('[data-act="message"]');
     if(msgBtn) msgBtn.onclick = function(){ openDmChat(otherUid, otherName); };
+
     var accept = host.querySelector('[data-act="accept"]');
     if(accept) accept.onclick = async function(){
+      if(!s || !s.proposedAtTs){ alert('Ask for the time to be proposed again, so it can be checked.'); return; }
+      if(s.proposedBy === me){ alert('You cannot accept your own proposal.'); return; }
+      if(s.proposedAtTs.toMillis() <= Date.now()){ alert('That time has already passed. Suggest a new time.'); return; }
       try{
-        await vlWriteSchedule(key, participants, names, { status: 'agreed', agreedTime: s.proposedTime });
+        await vlWriteSchedule(key, participants, names, {
+          status: 'agreed', agreedTime: s.proposedTime,
+          agreedAtTs: s.proposedAtTs,
+          readyUids: []
+        });
         if(otherUid) notifyPlayer(otherUid, { type:'match_schedule', title:'Match time agreed', body: 'You agreed to play at ' + vlFmtTime(s.proposedTime) + '.', url:'/#tournaments' });
         paint();
       }catch(err){ alert('Could not save the time: ' + err.message); }
     };
+
     var propose = host.querySelector('[data-act="propose"]');
     if(propose) propose.onclick = async function(){
+      if(s && s.forfeitClaimBy && !s.forfeitDecision){ alert('A win claim is waiting for the admin, so the time cannot be changed.'); return; }
       var input = host.querySelector('[data-role="pick"]');
       if(!input || !input.value){ alert('Pick a date and time first.'); return; }
       var when = new Date(input.value);
@@ -14020,12 +14327,41 @@ function vlMountSchedule(host, key, participants, names, otherUid, otherName, op
       var iso = when.toISOString();
       try{
         var myName = await getMyGamertag();
-        await vlWriteSchedule(key, participants, names, { status: 'proposed', proposedTime: iso, proposedBy: me, agreedTime: null });
+        await vlWriteSchedule(key, participants, names, { status: 'proposed', proposedTime: iso, proposedAtTs: firebase.firestore.Timestamp.fromDate(when), proposedBy: me, agreedTime: null, agreedAtTs: null, readyUids: [] });
         if(otherUid) notifyPlayer(otherUid, { type:'match_schedule', title:'Match time proposed', body: (myName || 'Your opponent') + ' suggests ' + vlFmtTime(iso) + '. Open the app to accept or suggest another time.', url:'/#tournaments' });
         paint();
       }catch(err){ alert('Could not save the time: ' + err.message); }
     };
+
+    var ready = host.querySelector('[data-act="ready"]');
+    if(ready) ready.onclick = async function(){
+      try{
+        await vlWriteSchedule(key, participants, names, { readyUids: firebase.firestore.FieldValue.arrayUnion(me) });
+        paint();
+      }catch(err){ alert('Could not check you in: ' + err.message); }
+    };
+
+    var claim = host.querySelector('[data-act="claim"]');
+    if(claim) claim.onclick = async function(){
+      if(!(await vlConfirm('Claim the win? ' + other + ' did not check in within 10 minutes of the start time. The admin will check your claim before the result is recorded.'))) return;
+      try{
+        await vlWriteSchedule(key, participants, names, {
+          forfeitClaimBy: me,
+          forfeitClaimAt: firebase.firestore.FieldValue.serverTimestamp()
+        });
+        sendPushNotification({ target: 'admin', title: 'Win claim', body: 'A player claims a win because their opponent did not show. Check the bracket.', url: '/#tournaments' });
+        if(otherUid) notifyPlayer(otherUid, { type:'match_schedule', title:'Win claim sent', body: 'Your opponent says you did not check in. The admin will check it. Message them if this is wrong.', url:'/#tournaments' });
+        paint();
+      }catch(err){ alert('Could not send the claim: ' + err.message); }
+    };
   }
+
+  // Keep the countdown and the claim button current while the panel is open.
+  var timer = setInterval(function(){
+    if(!host.isConnected){ clearInterval(timer); return; }
+    if(lastS && lastS.status === 'agreed') paint();
+  }, 30000);
+
   paint();
 }
 
@@ -14049,12 +14385,76 @@ function vlMountBracketExtras(tournamentId){
       var host = document.createElement('div');
       mEl.appendChild(host);
       var names = {}; names[m.p1.uid] = m.p1.name; names[m.p2.uid] = m.p2.name;
-      vlMountSchedule(host, 't_' + tournamentId + '_r' + ri + '_m' + mi, [m.p1.uid, m.p2.uid], names, opp.uid, opp.name, { message: true });
+      vlMountSchedule(host, 't_' + tournamentId + '_r' + ri + '_m' + mi, [m.p1.uid, m.p2.uid], names, opp.uid, opp.name, { message: true, forfeit: true });
     });
   });
 }
 
-// 1v1 challenge: the time panel sits above the chat messages.
+// Admin: any open bracket match with a waiting win claim gets a Confirm / Reject panel.
+function vlMountAdminClaims(tournamentId){
+  if(!isAdmin) return;
+  var t = tournamentsCache[tournamentId];
+  if(!t || !t.bracket) return;
+  var wrap = document.querySelector('#bracket-' + tournamentId + ' .bracket-wrap');
+  if(!wrap) return;
+  var rounds = t.bracket.rounds;
+  Array.prototype.forEach.call(wrap.children, function(roundEl, ri){
+    var rd = rounds[ri];
+    if(!rd) return;
+    Array.prototype.forEach.call(roundEl.querySelectorAll('.bracket-match'), function(mEl, mi){
+      var m = rd.matches[mi];
+      if(!m || !m.p1 || !m.p2 || m.winner || m.p1.isBye || m.p2.isBye) return;
+      var host = document.createElement('div');
+      mEl.appendChild(host);
+      vlMountAdminClaim(host, 't_' + tournamentId + '_r' + ri + '_m' + mi, tournamentId, ri, mi, m);
+    });
+  });
+}
+
+async function vlMountAdminClaim(host, key, tournamentId, ri, mi, m){
+  var s = null;
+  try{ s = await vlLoadSchedule(key); }catch(err){ return; }
+  if(!s || !s.forfeitClaimBy || s.forfeitDecision) return;
+  var claimer = s.forfeitClaimBy === m.p1.uid ? m.p1 : m.p2;
+  var other = claimer === m.p1 ? m.p2 : m.p1;
+  host.innerHTML = '<div class="vl-sched"><div class="vl-sched-title">Win claim waiting</div>'
+    + '<div class="vl-sched-status">' + escapeHtml(claimer.name) + ' says ' + escapeHtml(other.name) + ' did not show up. Check the chat first, then decide.</div>'
+    + '<div class="vl-sched-row">'
+    + '<button type="button" class="vl-sched-btn vl-primary" data-act="confirm-claim">Confirm win for ' + escapeHtml(claimer.name) + '</button>'
+    + '<button type="button" class="vl-sched-btn" data-act="reject-claim">Reject claim</button>'
+    + '</div></div>';
+
+  host.querySelector('[data-act="confirm-claim"]').onclick = async function(){
+    if(!(await vlConfirm('Confirm the win for ' + claimer.name + '? This records the result in the bracket.'))) return;
+    try{
+      var ref = db.collection('tournaments').doc(tournamentId);
+      var fresh = await ref.get();
+      var bracket = JSON.parse(JSON.stringify(fresh.data().bracket));
+      var mm = bracket.rounds[ri].matches[mi];
+      if(mm.winner){ alert('This match already has a result.'); return; }
+      var side = (mm.p1 && mm.p1.uid === claimer.uid) ? mm.p1 : mm.p2;
+      applyBracketWinner(bracket, ri, mi, side);
+      await ref.update({ bracket: bracket });
+      await db.collection('matchSchedules').doc(key).update({ forfeitDecision: 'confirmed', forfeitDecidedAt: firebase.firestore.FieldValue.serverTimestamp(), updatedAt: firebase.firestore.FieldValue.serverTimestamp() });
+      if(claimer.uid) notifyPlayer(claimer.uid, { type:'match_schedule', title:'Win confirmed', body: 'The admin confirmed your win. Your bracket has moved on.', url:'/#tournaments' });
+      if(other.uid) notifyPlayer(other.uid, { type:'match_schedule', title:'Result recorded', body: 'The admin recorded a win for ' + claimer.name + ' because the match did not start.', url:'/#tournaments' });
+      if(tournamentsCache[tournamentId]) tournamentsCache[tournamentId].bracket = bracket;
+      renderBracket(tournamentId);
+      loadTournaments();
+    }catch(err){ alert('Could not confirm the win: ' + err.message); }
+  };
+
+  host.querySelector('[data-act="reject-claim"]').onclick = async function(){
+    if(!(await vlConfirm('Reject this claim? The match stays open for the players to sort out.'))) return;
+    try{
+      await db.collection('matchSchedules').doc(key).update({ forfeitDecision: 'rejected', forfeitDecidedAt: firebase.firestore.FieldValue.serverTimestamp(), updatedAt: firebase.firestore.FieldValue.serverTimestamp() });
+      if(claimer.uid) notifyPlayer(claimer.uid, { type:'match_schedule', title:'Win claim not accepted', body: 'The admin did not accept your win claim. The match stays open.', url:'/#tournaments' });
+      host.innerHTML = '';
+    }catch(err){ alert('Could not reject the claim: ' + err.message); }
+  };
+}
+
+// 1v1 challenge: the time panel sits above the chat messages. Check-in and countdown apply; win claims do not.
 function vlMountChallengeSchedule(challengeId){
   if(!currentUser) return;
   var modal = document.getElementById('challengeChatModal');
@@ -14070,7 +14470,7 @@ function vlMountChallengeSchedule(challengeId){
   var names = {}; names[c.challengerId] = c.challengerGamertag; names[c.opponentId] = c.opponentGamertag;
   var otherUid = c.challengerId === currentUser.uid ? c.opponentId : c.challengerId;
   var otherName = c.challengerId === currentUser.uid ? c.opponentGamertag : c.challengerGamertag;
-  vlMountSchedule(host, 'c_' + challengeId, [c.challengerId, c.opponentId], names, otherUid, otherName, { message: false });
+  vlMountSchedule(host, 'c_' + challengeId, [c.challengerId, c.opponentId], names, otherUid, otherName, { message: false, forfeit: true });
 }
 
 (function(){
@@ -14078,6 +14478,7 @@ function vlMountChallengeSchedule(challengeId){
   window.renderBracket = function(tournamentId){
     origBracket.apply(this, arguments);
     vlMountBracketExtras(tournamentId);
+    vlMountAdminClaims(tournamentId);
   };
   var origChallenge = window.openChallengeChat;
   window.openChallengeChat = function(challengeId){
@@ -14219,6 +14620,7 @@ function vlMountChallengeSchedule(challengeId){
         if (!(await vlConfirm(msg))) return;
         try{
           await db.collection('tournamentEntries').doc(row.id).delete();
+          await syncBracketAfterRemoval(tid, [row.userId]);
           alert('Entry removed.');
           await paint();
           loadTournaments();
@@ -14242,6 +14644,7 @@ function vlMountChallengeSchedule(challengeId){
           var batch = db.batch();
           free.forEach(function(r){ batch.delete(db.collection('tournamentEntries').doc(r.id)); });
           await batch.commit();
+          await syncBracketAfterRemoval(tid, free.map(function(r){ return r.userId; }));
           alert('Removed ' + free.length + ' duplicate' + (free.length === 1 ? '' : 's') + '.');
           await paint();
           loadTournaments();
@@ -14252,6 +14655,42 @@ function vlMountChallengeSchedule(challengeId){
     });
 
     paint();
+  }
+
+  // Keeps the bracket in step with the entries list after a removal.
+  // Before any result: the bracket is rebuilt from the remaining entries.
+  // After results: the removed player's unplayed matches become walkovers for their opponents.
+  async function syncBracketAfterRemoval(tid, removedUids){
+    const tDoc = await db.collection('tournaments').doc(tid).get();
+    if(!tDoc.exists || !tDoc.data().bracket) return;
+    const bracket = tDoc.data().bracket;
+    if(!bracketHasResults(bracket)){
+      const snap = await db.collection('tournamentEntries').where('tournamentId','==',tid).get();
+      if(snap.size < 2){
+        await db.collection('tournaments').doc(tid).update({bracket: firebase.firestore.FieldValue.delete()});
+      } else {
+        await generateBracket(tid, {silent: true});
+      }
+      loadTournaments();
+      return;
+    }
+    const gone = (removedUids || []).filter(Boolean);
+    if(!gone.length) return;
+    const b = JSON.parse(JSON.stringify(bracket));
+    let changed = false;
+    b.rounds.forEach(round=> round.matches.forEach(m=>{
+      ['p1','p2'].forEach(slot=>{
+        const pl = m[slot];
+        if(pl && pl.uid && gone.indexOf(pl.uid) !== -1 && !m.winner){
+          m[slot] = {uid: null, name: 'Removed', isBye: true, removed: true};
+          changed = true;
+        }
+      });
+    }));
+    if(!changed) return;
+    vlResolveByes(b);
+    await db.collection('tournaments').doc(tid).update({bracket: b});
+    loadTournaments();
   }
 
   window.vlOpenEntries = function(tid){ openEntries(tid); };

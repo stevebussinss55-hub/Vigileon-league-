@@ -913,6 +913,43 @@ async function handleDeleteMyAccount({ request, env }) {
   }
 }
 
+// ---------------------------------------------------------------------------
+// SITE BUILD ID
+// A short SHA-256 of index.html. It changes exactly when index.html changes, so the open page can
+// ask "is the live site still the same as the one I loaded?" without comparing the whole page.
+// The worker writes this ID into the page when it is served, and /api/build-id returns it.
+// ---------------------------------------------------------------------------
+async function vlBuildIdFromText(text) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return [...new Uint8Array(buf)].slice(0, 6).map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function vlSiteIndexText(request, env) {
+  const res = await env.ASSETS.fetch(new Request(new URL('/', request.url), { method: 'GET' }));
+  if (!res.ok) return null;
+  return res.text();
+}
+
+async function handleBuildId({ request, env }) {
+  const text = await vlSiteIndexText(request, env);
+  const build = text ? await vlBuildIdFromText(text) : null;
+  return new Response(JSON.stringify({ build }), {
+    headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }
+  });
+}
+
+async function handleIndexPage({ request, env }) {
+  const res = await env.ASSETS.fetch(request);
+  if (!res.ok || !(res.headers.get('content-type') || '').includes('text/html')) return res;
+  const text = await res.text();
+  const build = await vlBuildIdFromText(text);
+  const out = text.replace('window.VL_BUILD = null; /*VL_BUILD*/', 'window.VL_BUILD = "' + build + '";');
+  const headers = new Headers(res.headers);
+  headers.delete('content-length');
+  headers.set('cache-control', 'no-cache');
+  return new Response(out, { status: 200, headers });
+}
+
 export default {
   async fetch(request, env, ctx) {
     const { pathname } = new URL(request.url);
@@ -922,6 +959,8 @@ export default {
     if (pathname === '/api/paystack-transfer') return handlePaystackTransfer({ request, env });
     if (pathname === '/api/wallet-adjust') return handleWalletAdjust({ request, env });
     if (pathname === '/api/delete-my-account') return handleDeleteMyAccount({ request, env });
+    if (pathname === '/api/build-id') return handleBuildId({ request, env });
+    if (pathname === '/') return handleIndexPage({ request, env });
     return env.ASSETS.fetch(request); // everything else = normal static site files
   }
 };
