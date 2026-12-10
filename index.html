@@ -13855,7 +13855,7 @@ else buildAllGamePickers();
   .vl-admin-menu-list{display:none;max-height:60vh;overflow:auto;margin-top:8px;}
   .vl-admin-menu.open .vl-admin-menu-list{display:block;}
   .vl-admin-menu-group{margin:12px 0 4px;font-size:11px;letter-spacing:1.2px;text-transform:uppercase;color:var(--muted,#8A97A8);}
-  .vl-admin-menu-list button{display:block;width:100%;text-align:left;background:none;border:0;border-left:3px solid transparent;padding:8px 10px;color:var(--text,#E8EEF5);font:inherit;font-size:14px;border-radius:8px;cursor:pointer;}
+  .vl-admin-menu-list button{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;text-align:left;background:none;border:0;border-left:3px solid transparent;padding:8px 10px;color:var(--text,#E8EEF5);font:inherit;font-size:14px;border-radius:8px;cursor:pointer;}
   .vl-admin-menu-list button[aria-current="page"]{background:var(--panel-2,#182230);border-left-color:var(--lime,#C8FF3D);font-weight:700;}
   .vl-admin-menu-list button.vl-danger-item{color:var(--danger,#FF6B6B);}
   .vl-admin-page[hidden]{display:none;}
@@ -13918,6 +13918,7 @@ else buildAllGamePickers();
   main.className = 'vl-admin-main';
 
   var buttons = [];
+  var badgeEls = [];
   var pageEls = [];
   GROUPS.forEach(function(g){
     var items = pages.map(function(p, i){ return { p: p, i: i }; }).filter(function(x){ return groupFor(x.p.title) === g.id; });
@@ -13929,7 +13930,17 @@ else buildAllGamePickers();
     items.forEach(function(x){
       var b = document.createElement('button');
       b.type = 'button';
-      b.textContent = labelFor(x.p.title);
+      var lab = document.createElement('span');
+      lab.textContent = labelFor(x.p.title);
+      var bd = document.createElement('span');
+      bd.className = 'nav-badge vl-admin-count';
+      bd.style.display = 'none';
+      bd.style.marginLeft = 'auto';
+      bd.style.position = 'static';
+      bd.textContent = '0';
+      b.appendChild(lab);
+      b.appendChild(bd);
+      badgeEls[x.i] = bd;
       if(g.id === 'danger') b.className = 'vl-danger-item';
       b.addEventListener('click', function(){ activate(x.i, true); menu.classList.remove('open'); });
       list.appendChild(b);
@@ -13961,6 +13972,16 @@ else buildAllGamePickers();
     toggle.textContent = '☰ Admin menu · ' + labelFor(pages[i].title);
     if(remember){ try{ sessionStorage.setItem('vlAdminPageTitle', pages[i].title); }catch(e){} }
   }
+  // Shows each page's pending count in red, the same way the feedback count is shown.
+  window.vlAdminBadges = function(counts){
+    pages.forEach(function(p, i){
+      var bd = badgeEls[i];
+      if(!bd) return;
+      var c = counts[p.title] || 0;
+      bd.textContent = String(c);
+      bd.style.display = c > 0 ? 'inline-block' : 'none';
+    });
+  };
   var saved = null;
   try{ saved = sessionStorage.getItem('vlAdminPageTitle'); }catch(e){}
   var startAt = 0;
@@ -14003,6 +14024,57 @@ function winClaimRowHTML(key, s){
     + '</div></div>';
 }
 
+// Pending counts for every admin page. Same meaning as the Inbox: pending matches, unverified players,
+// unread feedback, open reports, open support tickets, payouts waiting, refunds owed, win claims waiting.
+async function vlAdminCounts(){
+  var n = {};
+  function add(k, v){ n[k] = (n[k] || 0) + v; }
+  var res = await Promise.all([
+    db.collection('matches').where('status','==','pending').limit(300).get(),
+    db.collection('verificationRequests').where('status','==','pending').limit(300).get(),
+    db.collection('feedback').limit(300).get(),
+    db.collection('reports').limit(300).get(),
+    db.collection('supportTickets').where('status','==','open').limit(300).get(),
+    db.collection('withdrawalRequests').where('status','in',['pending','processing']).limit(300).get(),
+    db.collection('challengePayoutRequests').where('status','in',['pending','processing']).limit(300).get(),
+    db.collection('challenges').where('refundOwed','==',true).limit(300).get(),
+    db.collection('matchSchedules').where('forfeitClaimBy','!=',null).get()
+  ]);
+  var mSnap = res[0], verSnap = res[1], fbSnap = res[2], rpSnap = res[3], tkSnap = res[4];
+  var wdSnap = res[5], cwSnap = res[6], refSnap = res[7], claimSnap = res[8];
+
+  // Pending matches: challenge matches, squad tournaments (capped), and everything else.
+  var tids = {};
+  mSnap.forEach(function(d){ var m = d.data(); if(!m.challengeId && m.tournamentId) tids[m.tournamentId] = true; });
+  var tmap = {};
+  await Promise.all(Object.keys(tids).map(async function(tid){
+    var t = (window.tournamentsCache && tournamentsCache[tid]) || null;
+    if(!t){ var td = await db.collection('tournaments').doc(tid).get(); t = td.exists ? td.data() : null; }
+    tmap[tid] = t;
+  }));
+  mSnap.forEach(function(d){
+    var m = d.data();
+    if(m.challengeId){ add('Pending Review — 1v1 Challenges', 1); return; }
+    var t = m.tournamentId ? tmap[m.tournamentId] : null;
+    if(t && t.maxParticipants) add('Pending Review — Squad Tournaments', 1);
+    else add('Pending Review — Ranked & Open Tournaments', 1);
+  });
+  verSnap.forEach(function(){ add('Identity Verification Queue', 1); });
+  fbSnap.forEach(function(d){ if(d.data().status !== 'read') add('Player Feedback', 1); });
+  rpSnap.forEach(function(d){ if(d.data().status !== 'reviewed') add('Player Reports', 1); });
+  tkSnap.forEach(function(d){ if(d.data().lastMessageBy === 'player') add('Support Tickets', 1); });
+  add('Payout Requests', wdSnap.size);
+  add('1v1 Challenge Payout Requests', cwSnap.size);
+  refSnap.forEach(function(d){ if(!d.data().refundPaid) add('1v1 Challenge Refunds Owed', 1); });
+  claimSnap.forEach(function(d){ if(!d.data().forfeitDecision) add('Win claims', 1); });
+  return n;
+}
+async function vlRefreshAdminCounts(){
+  if(!isAdmin || !window.vlAdminBadges) return;
+  try{ window.vlAdminBadges(await vlAdminCounts()); }
+  catch(err){ console.log('Admin page counts (non-blocking):', err); }
+}
+
 async function loadWinClaims(){
   var box = document.getElementById('adminWinClaims');
   if(!box || !isAdmin) return;
@@ -14015,6 +14087,7 @@ async function loadWinClaims(){
       if(!s.forfeitDecision) html += winClaimRowHTML(doc.id, s);
     });
     box.innerHTML = html || '<div class="empty-state" style="padding:12px;">No win claims waiting.</div>';
+    vlRefreshAdminCounts();
   }catch(err){
     box.innerHTML = '<div class="empty-state" style="padding:12px;">Could not load win claims: ' + escapeHtml(err.message) + '</div>';
   }
@@ -14082,10 +14155,15 @@ async function adminDecideWinClaim(key, confirmWin){
       adminDecideWinClaim(btn.getAttribute('data-claim-key'), btn.getAttribute('data-claim-act') === 'confirm');
     });
   }
+  // Keep the red counts current while the admin view is open.
+  setInterval(function(){
+    var va = document.getElementById('view-admin');
+    if(va && va.offsetParent !== null) vlRefreshAdminCounts();
+  }, 60000);
   var origShow = window.showView;
   window.showView = function(v){
     var r = origShow.apply(this, arguments);
-    if(v === 'admin') loadWinClaims();
+    if(v === 'admin'){ loadWinClaims(); vlRefreshAdminCounts(); }
     return r;
   };
 })();
