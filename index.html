@@ -357,6 +357,7 @@ html.play-mode [data-money]{display:none !important;}
     pointer-events:none;
     z-index:0;
   }
+  .theme-choice.active{border-color:var(--lime);color:var(--lime);box-shadow:inset 0 0 0 1px var(--lime);}
   body.light-theme::before{ background:radial-gradient(circle, rgba(126,168,0,0.08) 0%, rgba(126,168,0,0) 70%); }
   body.light-theme::after{ background:radial-gradient(circle, rgba(14,156,144,0.08) 0%, rgba(14,156,144,0) 70%); }
   header, main, .section, nav, footer{ position:relative; z-index:1; }
@@ -2263,16 +2264,6 @@ html.play-mode .hero-cta button[onclick*="challenges"]{display:none !important;}
       <div id="gamertagCooldownHint" style="font-size:11.5px;color:var(--muted);margin-top:6px;"></div>
       <div class="msg" id="gamertagMsg"></div>
 
-      <div style="height:1px;background:var(--line);margin:20px 0;"></div>
-
-      <label>WhatsApp number <span style="color:var(--muted);font-size:11.5px;">(optional)</span></label>
-      <input type="tel" id="whatsappInput" placeholder="e.g. 0241234567" inputmode="tel" maxlength="20">
-      <label style="display:flex;align-items:flex-start;gap:8px;margin-top:10px;font-size:12.5px;">
-        <input type="checkbox" id="whatsappShareCheck" style="width:auto;margin-top:3px;">
-        <span>Let my 1v1 opponents see this number once a challenge is accepted. Nobody else can see it.</span>
-      </label>
-      <button class="ghost" id="saveWhatsappBtn" style="margin-top:10px;">Save WhatsApp number</button>
-      <div class="msg" id="whatsappMsg"></div>
     </div>
 
     <h3 class="profile-section-head" id="profileStatsHead" style="display:none;">Performance</h3>
@@ -2434,6 +2425,27 @@ html.play-mode .hero-cta button[onclick*="challenges"]{display:none !important;}
     </div>
 
     <h3 class="profile-section-head" id="profileSettingsHead" style="display:none;">Account settings</h3>
+    <div class="card" id="appearanceCard" style="display:none;">
+      <h3 style="margin:0 0 4px;font-family:'Space Grotesk',sans-serif;font-size:15px;color:var(--cyan);">Appearance</h3>
+      <p class="subtitle" style="margin:0 0 12px;">Choose how the app looks on this device.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button class="ghost theme-choice" id="themeDarkBtn" onclick="setThemeChoice('dark')">🌙 Dark</button>
+        <button class="ghost theme-choice" id="themeLightBtn" onclick="setThemeChoice('light')">☀️ Light</button>
+      </div>
+    </div>
+    <div class="card" id="whatsappCard" style="display:none;">
+      <h3 style="margin:0 0 4px;font-family:'Space Grotesk',sans-serif;font-size:15px;color:var(--cyan);">WhatsApp</h3>
+      <p class="subtitle" style="margin:0 0 12px;">Used only for 1v1 challenges. Your opponent sees it only after a challenge is accepted.</p>
+            <label>WhatsApp number <span style="color:var(--muted);font-size:11.5px;">(optional)</span></label>
+            <input type="tel" id="whatsappInput" placeholder="e.g. 0241234567" inputmode="tel" maxlength="20">
+            <label style="display:flex;align-items:flex-start;gap:8px;margin-top:10px;font-size:12.5px;">
+              <input type="checkbox" id="whatsappShareCheck" style="width:auto;margin-top:3px;">
+              <span>Let my 1v1 opponents see this number once a challenge is accepted. Nobody else can see it.</span>
+            </label>
+            <button class="ghost" id="saveWhatsappBtn" style="margin-top:10px;">Save WhatsApp number</button>
+            <div class="msg" id="whatsappMsg"></div>
+      
+    </div>
 
     <!-- NOTIFICATION PREFERENCES — controls push only; the in-app Notifications page always
          gets everything regardless of these toggles, so nothing is ever silently lost, this
@@ -2499,6 +2511,11 @@ html.play-mode .hero-cta button[onclick*="challenges"]{display:none !important;}
     </div>
 
     <!-- DELETE ACCOUNT (required by Google Play). Keeps match and payment records for disputes. -->
+    <div class="card" id="signOutCard" style="display:none;">
+      <h3 style="margin:0 0 4px;font-family:'Space Grotesk',sans-serif;font-size:15px;">Sign out</h3>
+      <p class="subtitle" style="margin:0 0 12px;">Sign out of Vigileon League on this device.</p>
+      <button class="ghost" onclick="confirmSignOut()">Sign out</button>
+    </div>
     <div class="card" id="deleteAccountCard" style="margin-top:14px;">
       <div style="font-weight:700;font-size:15px;margin-bottom:6px;">Delete account</div>
       <div style="font-size:13px;color:var(--muted);line-height:1.5;">
@@ -4397,6 +4414,10 @@ function updateGatedSections(){
   document.getElementById('walletSignedIn').style.display = currentUser ? 'block' : 'none';
   document.getElementById('walletNavBtn').style.display = currentUser ? 'flex' : 'none';
   document.getElementById('notifPrefsCard').style.display = currentUser ? 'block' : 'none';
+  ['appearanceCard','whatsappCard','signOutCard'].forEach(id=>{
+    const el = document.getElementById(id);
+    if(el) el.style.display = currentUser ? 'block' : 'none';
+  });
   document.getElementById('responsibleGamblingCard').style.display = currentUser ? 'block' : 'none';
 }
 
@@ -4593,6 +4614,25 @@ document.getElementById('reportForm').addEventListener('submit', async (e)=>{
       msg.textContent = 'That doesn\'t look like a link — paste the full share URL (starting with https://).';
       btn.disabled = false; btn.textContent = 'Submit for review';
       return;
+    }
+
+    // One live report per player for each challenge, and for each tournament match against the same
+    // opponent. A repeat is stopped here, so it never reaches the admin queue.
+    if(challengeIdVal || tournamentIdVal){
+      const mineSnap = await db.collection('matches')
+        .where('userId','==',currentUser.uid)
+        .where(challengeIdVal ? 'challengeId' : 'tournamentId', '==', challengeIdVal || tournamentIdVal)
+        .limit(20).get();
+      const repeat = mineSnap.docs.some(d=>{
+        const x = d.data();
+        return x.status !== 'rejected' && (challengeIdVal || (x.opponent || '') === (opponentVal || ''));
+      });
+      if(repeat){
+        msg.classList.add('show','error');
+        msg.textContent = 'You have already submitted a result for this match. Wait for the admin to review it.';
+        btn.disabled = false; btn.textContent = 'Submit for review';
+        return;
+      }
     }
 
     // Block this exact screenshot file from being used in more than one submission —
@@ -7002,10 +7042,25 @@ async function loadAdminQueue(){
 
   // Figure out which matches belong to a "squad" tournament (one with a max-participants cap),
   // and split out 1v1 challenge matches into their own queue entirely.
+  // Fold repeat reports (same player, same challenge or tournament match) under the first row.
+  pendingDupeCounts = {};
+  hiddenDupes = new Set();
+  const keptByKey = {};
+  for(const item of docs){
+    const k = reportKey(item.data);
+    if(!k) continue;
+    if(keptByKey[k]){
+      hiddenDupes.add(item.id);
+      pendingDupeCounts[keptByKey[k]] = (pendingDupeCounts[keptByKey[k]] || 0) + 1;
+    } else {
+      keptByKey[k] = item.id;
+    }
+  }
   const regularDocs = [];
   const squadDocs = [];
   const challengeDocs = [];
   for(const item of docs){
+    if(hiddenDupes.has(item.id)) continue;
     const m = item.data;
     if(m.challengeId){ challengeDocs.push(item); continue; }
     let isSquad = false;
@@ -7033,7 +7088,7 @@ async function loadAdminQueue(){
     const cDoc = await db.collection('challenges').doc(m.challengeId).get();
     if(cDoc.exists) stakeGHS = 'GHS ' + cDoc.data().stakeGHS;
     challengeBody.innerHTML += `<tr>
-      <td>${escapeHtml(m.userEmail)}</td>
+      <td>${escapeHtml(m.userEmail)}${dupeNote(id)}</td>
       <td>${escapeHtml(m.opponent)}</td>
       <td>${stakeGHS}</td>
       <td>${m.result==='win'?'Win':'Loss'}${m.scoreline?' ('+escapeHtml(m.scoreline)+')':''}</td>
@@ -7054,7 +7109,7 @@ async function loadAdminQueue(){
     matchScreenshotsCache[id] = m.screenshot;
     matchVideosCache[id] = m.videoProofUrl;
     body.innerHTML += `<tr>
-      <td>${escapeHtml(m.userEmail)}</td>
+      <td>${escapeHtml(m.userEmail)}${dupeNote(id)}</td>
       <td><span class="game-tag ${gameTagClass(m.game)}">${m.game}</span></td>
       <td>${escapeHtml(m.opponent)}</td>
       <td>${m.result==='win'?'Win':'Loss'}${m.scoreline?' ('+escapeHtml(m.scoreline)+')':''}</td>
@@ -7076,7 +7131,7 @@ async function loadAdminQueue(){
     matchVideosCache[id] = m.videoProofUrl;
     const tName = (tournamentsCache[m.tournamentId] && tournamentsCache[m.tournamentId].name) || 'Squad tournament';
     squadBody.innerHTML += `<tr>
-      <td>${escapeHtml(m.userEmail)}</td>
+      <td>${escapeHtml(m.userEmail)}${dupeNote(id)}</td>
       <td>${escapeHtml(tName)}</td>
       <td>${escapeHtml(m.opponent)}</td>
       <td>${m.result==='win'?'Win':'Loss'}${m.scoreline?' ('+escapeHtml(m.scoreline)+')':''}</td>
@@ -7226,6 +7281,22 @@ function setSelectedGame(selectId, game){
   }
 }
 
+// Two reports are duplicates when they come from the same player for the same challenge, or for the
+// same tournament match against the same opponent. Ranked reports are never treated as duplicates.
+function reportKey(m){
+  if(!m || !m.userId) return null;
+  if(m.challengeId) return 'c|' + m.challengeId + '|' + m.userId;
+  if(m.tournamentId) return 't|' + m.tournamentId + '|' + m.userId + '|' + (m.opponent || '');
+  return null;
+}
+// Set by the admin queue each time it loads: which kept rows have repeat reports folded under them.
+let pendingDupeCounts = {};
+let hiddenDupes = new Set();
+function dupeNote(id){
+  const n = pendingDupeCounts[id];
+  return n ? ' <span style="color:var(--danger);font-size:11px;">+' + n + ' duplicate report' + (n > 1 ? 's' : '') + ' (cleared when you decide)</span>' : '';
+}
+
 let currentGameFilter = 'all';
 
 async function reviewMatch(matchId, decision, userId, result){
@@ -7330,6 +7401,22 @@ async function reviewMatch(matchId, decision, userId, result){
   }
 
   await db.collection('matches').doc(matchId).update({status: decision, reviewedAt: firebase.firestore.FieldValue.serverTimestamp()});
+  // Clear any other pending report from this player for the same challenge or tournament match.
+  try{
+    const key = reportKey(matchData);
+    if(key){
+      const sib = await db.collection('matches').where('userId','==',matchData.userId).where('status','==','pending').limit(100).get();
+      for(const d of sib.docs){
+        if(d.id !== matchId && reportKey(d.data()) === key){
+          await db.collection('matches').doc(d.id).update({
+            status: 'rejected',
+            reviewedAt: firebase.firestore.FieldValue.serverTimestamp(),
+            autoRejectedDuplicateOf: matchId
+          });
+        }
+      }
+    }
+  }catch(err){ console.log('Clearing duplicate reports (non-blocking):', err); }
   notifyPlayer(userId, {
     type: 'match_reviewed',
     title: 'Your match result was ' + (decision === 'confirmed' ? 'confirmed ✅' : 'rejected ❌'),
@@ -12374,7 +12461,22 @@ async function openInbox(){
 document.getElementById('inboxBtn').addEventListener('click', openInbox);
 
 /* ---------------- LIGHT / DARK THEME TOGGLE ---------------- */
+function paintThemeChoice(){
+  const isLight = document.body.classList.contains('light-theme');
+  const d = document.getElementById('themeDarkBtn');
+  const l = document.getElementById('themeLightBtn');
+  if(d) d.classList.toggle('active', !isLight);
+  if(l) l.classList.toggle('active', isLight);
+}
+// The Settings page buttons choose the same setting as the header switch.
+function setThemeChoice(choice){
+  const wantLight = choice === 'light';
+  document.body.classList.toggle('light-theme', wantLight);
+  try{ localStorage.setItem('vigileonTheme', wantLight ? 'light' : 'dark'); }catch(e){}
+  updateThemeIcon();
+}
 function updateThemeIcon(){
+  paintThemeChoice();
   const isLight = document.body.classList.contains('light-theme');
   // Icon shown is what tapping it switches TO, not the current mode.
   document.getElementById('themeToggleBtn').innerHTML = isLight ? '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>' : '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>';
