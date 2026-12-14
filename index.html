@@ -1190,7 +1190,7 @@ html.play-mode .hero-cta button[onclick*="challenges"]{display:none !important;}
     <button data-view="report"><span class="nav-ico">📝</span><span class="nav-label">Report Match</span></button>
     <button data-view="feedback"><span class="nav-ico">💬</span><span class="nav-label">Feedback</span></button>
     <button data-view="terms"><span class="nav-ico">📄</span><span class="nav-label">Terms &amp; Privacy</span></button>
-    <button data-view="admin" id="adminNavBtn" style="display:none;"><span class="nav-ico">🛠️</span><span class="nav-label">Admin</span></button>
+    <button data-view="admin" id="adminNavBtn" style="display:none;"><span class="nav-ico">🛠️</span><span class="nav-label">Admin</span><span id="adminNavBadge" class="nav-badge" style="display:none;"></span></button>
   </nav>
   <div class="sm-foot" id="smFoot"></div>
 </aside>
@@ -3801,6 +3801,7 @@ function showView(view){
     b.classList.toggle('active', b.dataset.view===view);
   });
   closeAuthScreen();
+  if(view==='challenges') markChallengeAcceptedSeen();
   if(view==='clans'){
     loadClansPage();
   }
@@ -4281,6 +4282,7 @@ if(isConfigured){
       }
       resetPerAccountUI();
       document.getElementById('adminNavBtn').style.display = isAdmin ? 'flex' : 'none';
+      if(isAdmin) refreshAdminNavBadge();
       document.getElementById('createTournamentCard').style.display = isAdmin ? 'block' : 'none';
       document.getElementById('chTestModeRow').style.display = isAdmin ? 'block' : 'none';
       renderAuthBox();
@@ -10606,6 +10608,7 @@ function goReportBracketMatch(tournamentId, opponentName){
 
 async function loadChallenges(){
   checkExistingQueueEntry();
+  refreshChallengeNavBadge();
   const invitesList = document.getElementById('challengeInvitesList');
   const invitesEmpty = document.getElementById('challengeInvitesEmpty');
   const mineList = document.getElementById('myChallengesList');
@@ -11106,15 +11109,7 @@ function startNotificationListener(){
       // A separate badge lives right on the "1v1 Challenges" tab itself for challenge-chat
       // messages specifically — so a player sees right away that a message is waiting inside
       // a challenge they're playing, without having to know to check the bell first.
-      const challengeUnread = notifCache.filter(n=> n.type === 'challenge_chat').length;
-      const challengeBadge = document.getElementById('challengesNavBadge');
-      if(challengeBadge){
-        if(challengeUnread > 0){
-          challengeBadge.style.display = 'inline-block'; challengeBadge.textContent = challengeUnread > 9 ? '9+' : challengeUnread;
-        } else {
-          challengeBadge.style.display = 'none';
-        }
-      }
+      refreshChallengeNavBadge();
       // Same idea, but on the Inbox button itself for direct messages specifically — this
       // is the red numbered badge (like TikTok's Inbox tab) so the unread count is visible
       // at a glance without opening anything first.
@@ -11133,6 +11128,7 @@ function startNotificationListener(){
 function stopNotificationListener(){
   if(notifUnsub){ notifUnsub(); notifUnsub = null; }
   notifCache = [];
+  setBadge(document.getElementById('challengesNavBadge'), 0);
   document.getElementById('notifBellWrap').style.display = 'none';
   document.getElementById('notifDropdown').style.display = 'none';
   document.getElementById('inboxBtn').style.display = 'none';
@@ -11493,6 +11489,43 @@ async function refreshLobbyBadges(){
   setBadge(document.getElementById('tournamentsNavBadge'), total);
 }
 setInterval(()=>{ if(currentUser) refreshLobbyBadges(); }, 60000);
+
+/* ---------------- MAIN MENU RED COUNTS ----------------
+   The red numbers on the main menu, the same idea as the admin menu counts.
+   1v1 Challenges: challenge invites waiting for you, plus unread challenge messages and
+   accepted-challenge notices. Admin: the total of everything waiting in the admin panel. */
+async function refreshChallengeNavBadge(){
+  if(!currentUser) return;
+  let invites = 0;
+  try{
+    const snap = await db.collection('challenges')
+      .where('opponentId','==',currentUser.uid)
+      .where('status','==','awaiting_opponent_response').get();
+    invites = snap.size;
+  }catch(err){ console.log('Challenge invite count (non-blocking):', err); }
+  const unread = notifCache.filter(n=> n.type === 'challenge_chat' || n.type === 'challenge_accepted').length;
+  setBadge(document.getElementById('challengesNavBadge'), invites + unread);
+}
+// Opening the Challenges page clears the accepted-challenge notices. Invites clear themselves once answered.
+function markChallengeAcceptedSeen(){
+  if(!currentUser) return;
+  notifCache.filter(n=> n.type === 'challenge_accepted').forEach(n=>{
+    db.collection('users').doc(currentUser.uid).collection('notifications').doc(n.id).update({read:true}).catch(()=>{});
+  });
+}
+setInterval(()=>{ if(currentUser) refreshChallengeNavBadge(); }, 60000);
+
+async function refreshAdminNavBadge(){
+  if(!isAdmin) return;
+  try{
+    const counts = await vlAdminCounts();
+    let total = 0;
+    Object.keys(counts).forEach(k=>{ total += counts[k] || 0; });
+    setBadge(document.getElementById('adminNavBadge'), total);
+    if(window.vlAdminBadges) window.vlAdminBadges(counts);
+  }catch(err){ console.log('Admin menu count (non-blocking):', err); }
+}
+setInterval(()=>{ if(isAdmin) refreshAdminNavBadge(); }, 120000);
 
 async function sendLobbyChatMessage(){
   const input = document.getElementById('lobbyChatInput');
