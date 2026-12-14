@@ -190,7 +190,7 @@ html.play-mode [data-money]{display:none !important;}
   body{
     background:
       linear-gradient(rgba(11,15,20,0.30), rgba(11,15,20,0.50)),
-      url('/bg-trophy.jpg') center top / cover no-repeat var(--bg);
+      url('/bg-site.jpg') center top / cover no-repeat var(--bg);
     color:var(--text);
     font-family:'Inter',sans-serif;
     min-height:100vh;
@@ -198,7 +198,7 @@ html.play-mode [data-money]{display:none !important;}
   body.light-theme{
     background:
       linear-gradient(rgba(244,246,249,0.35), rgba(244,246,249,0.55)),
-      url('/bg-trophy.jpg') center top / cover no-repeat var(--bg);
+      url('/bg-site.jpg') center top / cover no-repeat var(--bg);
   }
   /* Glass look: panels are see-through and blurred, so the background photo shows through. */
   .card, .auth-card, .section-banner, .stat-box, .auth-trust, .user-chip,
@@ -1063,6 +1063,15 @@ html.play-mode .hero-cta button[onclick*="challenges"]{display:none !important;}
 .gp-current .gp-label{font-size:15px;font-weight:600;flex:1;white-space:normal;text-align:left;}
 .gp-chev{font-size:14px;color:var(--muted);flex-shrink:0;padding:0 4px;transition:transform .15s;}
 .gp-open .gp-chev{transform:rotate(180deg);}
+
+  /* Hexagon background for the header, side menu and back bar (dark theme). */
+  body:not(.light-theme) header,
+  body:not(.light-theme) #sideMenu,
+  body:not(.light-theme) #vlBackBar{
+    background:
+      linear-gradient(rgba(11,15,20,0.45), rgba(11,15,20,0.60)),
+      url('/bg-panel.jpg') center / cover no-repeat var(--bg) !important;
+  }
 </style>
 <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-7844390305288458"
      crossorigin="anonymous"></script>
