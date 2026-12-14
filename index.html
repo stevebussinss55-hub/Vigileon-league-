@@ -1148,7 +1148,6 @@ html.play-mode .hero-cta button[onclick*="challenges"]{display:none !important;}
     <div class="hdr-spacer"></div>
     <div class="hdr-right">
       <button class="icon-btn" id="searchBtn" title="Search (press /)" aria-label="Search"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button>
-      <span class="icon-btn" id="themeToggleBtn" title="Switch light/dark mode" role="button" aria-label="Switch theme"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg></span>
       <div id="notifBellWrap" class="icon-btn" style="display:none;position:relative;" title="Notifications">
         <span class="ico-wrap"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg></span>
         <span id="notifBadge" class="nav-badge" style="display:none;position:absolute;top:2px;right:-2px;">0</span>
@@ -12495,15 +12494,7 @@ function setThemeChoice(choice){
 function updateThemeIcon(){
   paintThemeChoice();
   const isLight = document.body.classList.contains('light-theme');
-  // Icon shown is what tapping it switches TO, not the current mode.
-  document.getElementById('themeToggleBtn').innerHTML = isLight ? '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>' : '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>';
 }
-document.getElementById('themeToggleBtn').addEventListener('click', ()=>{
-  document.body.classList.toggle('light-theme');
-  const isLight = document.body.classList.contains('light-theme');
-  try{ localStorage.setItem('vigileonTheme', isLight ? 'light' : 'dark'); }catch(e){}
-  updateThemeIcon();
-});
 updateThemeIcon();
 document.getElementById('inboxCloseBtn').addEventListener('click', ()=>{
   document.getElementById('inboxModal').style.display = 'none';
