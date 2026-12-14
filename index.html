@@ -807,7 +807,8 @@ html.play-mode [data-money]{display:none !important;}
 
   /* ---------- LOGIN / SIGN-UP SCREEN ---------- */
   body.auth-open{overflow:hidden;}
-  .auth-screen{position:fixed;inset:0;z-index:1004;background:var(--bg);overflow-x:auto;overflow-y:auto;}
+  .auth-screen{position:fixed;inset:0;z-index:1004;overflow-x:auto;overflow-y:auto;background:linear-gradient(rgba(11,15,20,0.45), rgba(11,15,20,0.65)), url('/bg-login.jpg') center / cover no-repeat var(--bg);}
+  body.light-theme .auth-screen{background:linear-gradient(rgba(244,246,249,0.5), rgba(244,246,249,0.7)), url('/bg-login.jpg') center / cover no-repeat var(--bg);}
   .auth-shell{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);min-height:100%;}
   .auth-brand{
     position:relative;overflow:hidden;padding:56px 56px 48px;display:flex;flex-direction:column;justify-content:center;gap:22px;color:#E8EDF2;
