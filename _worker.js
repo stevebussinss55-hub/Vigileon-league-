@@ -223,6 +223,18 @@ async function handleSendPush({ request, env }) {
             removeAllFromArray: { values: ownerDead.map(t => ({ stringValue: t })) } }]
         } }] })
       });
+      // Keep the private copy of the same tokens in step. Only touches an existing doc, and a
+      // failure here must not stop the push result from being returned.
+      try {
+        await gfetch(`${base}:commit`, token, {
+          method: 'POST',
+          body: JSON.stringify({ writes: [{ transform: {
+            document: owner.docName.replace('/documents/users/', '/documents/privateUsers/'),
+            fieldTransforms: [{ fieldPath: 'pushTokens',
+              removeAllFromArray: { values: ownerDead.map(t => ({ stringValue: t })) } }]
+          }, currentDocument: { exists: true } }] })
+        });
+      } catch (e) { console.error('privateUsers token cleanup (non-blocking):', e); }
     }
 
     return jsonPush({ success: true, successCount: results.filter(r => r.ok).length });

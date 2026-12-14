@@ -2261,6 +2261,17 @@ html.play-mode .hero-cta button[onclick*="challenges"]{display:none !important;}
       <button class="ghost" id="saveGamertagBtn" style="margin-top:10px;">Save gamertag</button>
       <div id="gamertagCooldownHint" style="font-size:11.5px;color:var(--muted);margin-top:6px;"></div>
       <div class="msg" id="gamertagMsg"></div>
+
+      <div style="height:1px;background:var(--line);margin:20px 0;"></div>
+
+      <label>WhatsApp number <span style="color:var(--muted);font-size:11.5px;">(optional)</span></label>
+      <input type="tel" id="whatsappInput" placeholder="e.g. 0241234567" inputmode="tel" maxlength="20">
+      <label style="display:flex;align-items:flex-start;gap:8px;margin-top:10px;font-size:12.5px;">
+        <input type="checkbox" id="whatsappShareCheck" style="width:auto;margin-top:3px;">
+        <span>Let my 1v1 opponents see this number once a challenge is accepted. Nobody else can see it.</span>
+      </label>
+      <button class="ghost" id="saveWhatsappBtn" style="margin-top:10px;">Save WhatsApp number</button>
+      <div class="msg" id="whatsappMsg"></div>
     </div>
 
     <h3 class="profile-section-head" id="profileStatsHead" style="display:none;">Performance</h3>
@@ -2735,6 +2746,12 @@ html.play-mode .hero-cta button[onclick*="challenges"]{display:none !important;}
       <div class="empty-state" id="revenueEmpty" style="display:none;">No tournament entries yet.</div>
     </div>
 
+    <h2 style="margin-top:32px;">Private data copy</h2>
+    <div class="card">
+      <p class="subtitle">One-time step: copies each player's email, push tokens and notification preferences into their private record. Safe to run again.</p>
+      <button class="ghost" id="migratePrivateBtn" onclick="migratePrivateUsers()">Copy private data now</button>
+      <div class="msg" id="migratePrivateMsg"></div>
+    </div>
     <h2 style="margin-top:32px;">Win claims</h2>
     <div class="card" id="adminWinClaims"><div class="empty-state" style="padding:12px;">Open this page to load win claims.</div></div>
     <h2 id="adminSectionMatches" style="margin-top:32px;">Pending Review — Ranked &amp; Open Tournaments</h2>
@@ -4089,6 +4106,11 @@ async function saveSocialSignInProfile(cred){
     }
   }
   await db.collection('users').doc(user.uid).set(profile, {merge:true});
+  // Private copy of the email (step 1 of moving private fields out of the public users record).
+  // Non-blocking: a failure here must never stop sign-in.
+  db.collection('privateUsers').doc(user.uid).set({
+    email: user.email, updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+  }, {merge:true}).catch(err=> console.log('privateUsers email copy (non-blocking):', err));
   if(isNewUser) clearPendingReferrer();
   if(isNewUser && profile.referredBy) triggerReferralProcessing();
 }
@@ -5009,6 +5031,7 @@ async function loadGamertag(){
   setGamertagAvailability('');
   updateGamertagCooldownHint();
   refreshProfileHero();
+  loadWhatsappSettings();
 }
 
 function updateGamertagCooldownHint(){
@@ -9014,15 +9037,16 @@ document.getElementById('saveNotifPrefsBtn').addEventListener('click', async ()=
   const msg = document.getElementById('notifPrefsMsg');
   msg.className = 'msg';
   try{
-    await db.collection('users').doc(currentUser.uid).set({
-      notifPrefs: {
-        challenges: document.getElementById('notifPrefChallenges').checked,
-        payouts: document.getElementById('notifPrefPayouts').checked,
-        tournaments: document.getElementById('notifPrefTournaments').checked,
-        account: document.getElementById('notifPrefAccount').checked,
-        messages: document.getElementById('notifPrefMessages').checked
-      }
-    }, {merge:true});
+    const notifPrefs = {
+      challenges: document.getElementById('notifPrefChallenges').checked,
+      payouts: document.getElementById('notifPrefPayouts').checked,
+      tournaments: document.getElementById('notifPrefTournaments').checked,
+      account: document.getElementById('notifPrefAccount').checked,
+      messages: document.getElementById('notifPrefMessages').checked
+    };
+    await db.collection('users').doc(currentUser.uid).set({ notifPrefs: notifPrefs }, {merge:true});
+    db.collection('privateUsers').doc(currentUser.uid).set({ notifPrefs: notifPrefs }, {merge:true })
+      .catch(err=> console.log('privateUsers prefs copy (non-blocking):', err));
     msg.classList.add('show','ok'); msg.textContent = 'Saved.';
   }catch(err){
     msg.classList.add('show','error'); msg.textContent = 'Could not save: ' + err.message;
@@ -11074,6 +11098,9 @@ async function setupPushNotifications(){
       await db.collection('users').doc(currentUser.uid).set({
         pushTokens: firebase.firestore.FieldValue.arrayUnion(token)
       }, {merge:true});
+      db.collection('privateUsers').doc(currentUser.uid).set({
+        pushTokens: firebase.firestore.FieldValue.arrayUnion(token)
+      }, {merge:true}).catch(err=> console.log('privateUsers token copy (non-blocking):', err));
     }
     // Foreground messages (this tab is open right now) don't show a system notification
     // automatically — this shows one manually so it behaves the same as when the app is closed.
@@ -11526,6 +11553,117 @@ async function refreshAdminNavBadge(){
   }catch(err){ console.log('Admin menu count (non-blocking):', err); }
 }
 setInterval(()=>{ if(isAdmin) refreshAdminNavBadge(); }, 120000);
+
+/* ---------------- WHATSAPP NUMBER (private) ----------------
+   A player's number is saved in privateProfiles/{uid}, which only that player can read. If they
+   tick "share with opponents", the number is copied to challengeContacts/{challengeId} for each
+   active 1v1 they are in, and only the two players in that challenge can read it. The WhatsApp
+   button inside challenges is still a placeholder ("coming soon"). */
+function normalizeWhatsappNumber(raw){
+  var n = String(raw || '').replace(/[\s\-()]/g, '');
+  if(n.indexOf('+') === 0) n = n.slice(1);
+  if(/^0\d{9}$/.test(n)) n = '233' + n.slice(1);
+  return /^\d{9,15}$/.test(n) ? n : null;
+}
+async function loadWhatsappSettings(){
+  if(!currentUser) return;
+  try{
+    const snap = await db.collection('privateProfiles').doc(currentUser.uid).get();
+    const d = snap.exists ? snap.data() : {};
+    document.getElementById('whatsappInput').value = d.whatsappNumber || '';
+    document.getElementById('whatsappShareCheck').checked = !!d.shareWithOpponents;
+  }catch(err){ console.log('Could not load WhatsApp setting (non-blocking):', err); }
+}
+document.getElementById('saveWhatsappBtn').addEventListener('click', async ()=>{
+  const msg = document.getElementById('whatsappMsg');
+  const btn = document.getElementById('saveWhatsappBtn');
+  msg.className = 'msg';
+  if(!currentUser) return;
+  const raw = document.getElementById('whatsappInput').value.trim();
+  const share = document.getElementById('whatsappShareCheck').checked;
+  let number = null;
+  if(raw){
+    number = normalizeWhatsappNumber(raw);
+    if(!number){ msg.classList.add('show','error'); msg.textContent = 'Enter a valid number, for example 0241234567.'; return; }
+  }
+  if(share && !number){ msg.classList.add('show','error'); msg.textContent = 'Enter your number first, or untick the sharing box.'; return; }
+  btn.disabled = true;
+  try{
+    await db.collection('privateProfiles').doc(currentUser.uid).set({
+      whatsappNumber: number,
+      shareWithOpponents: share && !!number,
+      updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+    }, {merge:true});
+    document.getElementById('whatsappInput').value = number || '';
+    await syncMyWhatsappToChallenges();
+    msg.classList.add('show','ok');
+    msg.textContent = number ? 'Saved.' : 'Your WhatsApp number was removed.';
+  }catch(err){
+    msg.classList.add('show','error');
+    msg.textContent = 'Could not save: ' + err.message;
+  }finally{
+    btn.disabled = false;
+  }
+});
+// Admin, one-time: copies every player's private fields into privateUsers/{uid}. Safe to run again.
+async function migratePrivateUsers(){
+  if(!isAdmin) return;
+  const msg = document.getElementById('migratePrivateMsg');
+  const btn = document.getElementById('migratePrivateBtn');
+  if(!(await vlConfirm("Copy every player's private data now? This is safe to run again."))) return;
+  btn.disabled = true;
+  msg.className = 'msg show';
+  msg.textContent = 'Working…';
+  try{
+    const snap = await db.collection('users').get();
+    let done = 0, batch = db.batch(), inBatch = 0;
+    for(const doc of snap.docs){
+      const d = doc.data();
+      const copy = {};
+      if(d.email) copy.email = d.email;
+      if(Array.isArray(d.pushTokens)) copy.pushTokens = d.pushTokens;
+      if(d.notifPrefs) copy.notifPrefs = d.notifPrefs;
+      if(Object.keys(copy).length === 0) continue;
+      batch.set(db.collection('privateUsers').doc(doc.id), copy, {merge:true});
+      inBatch++; done++;
+      if(inBatch === 400){ await batch.commit(); batch = db.batch(); inBatch = 0; }
+    }
+    if(inBatch > 0) await batch.commit();
+    msg.className = 'msg show ok';
+    msg.textContent = 'Copied private data for ' + done + ' players.';
+  }catch(err){
+    msg.className = 'msg show error';
+    msg.textContent = 'Stopped: ' + err.message;
+  }finally{
+    btn.disabled = false;
+  }
+}
+
+// Copies my number into each active 1v1 (or removes it, if sharing is off).
+async function syncMyWhatsappToChallenges(challengeIds){
+  if(!currentUser) return;
+  let shareOn = false, number = null;
+  try{
+    const snap = await db.collection('privateProfiles').doc(currentUser.uid).get();
+    const d = snap.exists ? snap.data() : {};
+    number = d.whatsappNumber || null;
+    shareOn = !!(d.shareWithOpponents && number);
+  }catch(err){ return; }
+  const ids = challengeIds || Object.keys(myChallengesCache || {}).filter(id=> myChallengesCache[id].status === 'active');
+  for(const id of ids){
+    const c = myChallengesCache[id];
+    if(!c || c.status !== 'active') continue;
+    if(c.challengerId !== currentUser.uid && c.opponentId !== currentUser.uid) continue;
+    const ref = db.collection('challengeContacts').doc(id);
+    try{
+      if(shareOn){
+        await ref.set({ numbers: { [currentUser.uid]: number } }, { merge: true });
+      } else {
+        await ref.update({ ['numbers.' + currentUser.uid]: firebase.firestore.FieldValue.delete() }).catch(()=>{});
+      }
+    }catch(err){ console.log('WhatsApp sync (non-blocking):', err); }
+  }
+}
 
 async function sendLobbyChatMessage(){
   const input = document.getElementById('lobbyChatInput');
@@ -14573,6 +14711,7 @@ function vlMountChallengeSchedule(challengeId){
   Array.prototype.forEach.call(modal.querySelectorAll('.vl-sched-host'), function(el){ el.remove(); });
   var c = myChallengesCache[challengeId];
   if(!c) return;
+  if(c.status === 'active') syncMyWhatsappToChallenges([challengeId]);
   var box = document.getElementById('challengeChatMessages');
   if(!box) return;
   var host = document.createElement('div');
