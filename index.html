@@ -494,6 +494,7 @@ html.play-mode [data-money]{display:none !important;}
   .status-pill{
     font-size:11px;padding:4px 9px;border-radius:20px;font-weight:700;
     font-family:'IBM Plex Mono',monospace;text-transform:uppercase;letter-spacing:0.5px;
+    white-space:nowrap;display:inline-block;vertical-align:middle;
   }
   .status-pending{background:rgba(255,255,255,0.08);color:var(--muted);}
   .status-confirmed{background:rgba(200,255,61,0.15);color:var(--lime);}
@@ -10502,6 +10503,27 @@ document.getElementById('qmLeaveBtn').addEventListener('click', async ()=>{
   }
 });
 
+// Stops a double or triple tap from starting the same accept or decline twice. The card's buttons
+// are disabled the moment one is tapped, and they come back if the action fails.
+const challengeActionLocks = {};
+async function runChallengeAction(challengeId, btn, action){
+  if(challengeActionLocks[challengeId]) return;
+  challengeActionLocks[challengeId] = true;
+  const card = btn ? btn.closest('.card') : null;
+  const buttons = card ? Array.from(card.querySelectorAll('button')) : [];
+  const labels = buttons.map(b=> b.textContent);
+  buttons.forEach(b=>{ b.disabled = true; });
+  if(btn) btn.textContent = 'Please wait…';
+  try{
+    await action();
+  } finally {
+    delete challengeActionLocks[challengeId];
+    buttons.forEach((b, i)=>{
+      if(b.isConnected){ b.disabled = false; b.textContent = labels[i]; }
+    });
+  }
+}
+
 async function acceptChallenge(challengeId, stakeGHS, isTestChallenge){
   // Test challenges (only ever created via the admin-only test toggle) skip payment for
   // BOTH sides — whoever accepts one doesn't pay either, since the whole thing is a
@@ -10678,8 +10700,8 @@ async function loadChallenges(){
         <b>${escapeHtml(c.challengerGamertag)}</b> challenged you to <span class="game-tag ${gameTagClass(c.game)}">${c.game}</span> for <b style="color:var(--lime);">GHS ${c.stakeGHS}</b> each.
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
-        <button class="approve" onclick="acceptChallenge('${id}', ${c.stakeGHS}, ${!!c.isTestChallenge})">Accept &amp; pay GHS ${c.stakeGHS}</button>
-        <button class="reject" onclick="declineChallenge('${id}')">Decline</button>
+        <button class="approve" onclick="runChallengeAction('${id}', this, () => acceptChallenge('${id}', ${c.stakeGHS}, ${!!c.isTestChallenge}))">Accept &amp; pay GHS ${c.stakeGHS}</button>
+        <button class="reject" onclick="runChallengeAction('${id}', this, () => declineChallenge('${id}'))">Decline</button>
       </div>
     `;
     invitesList.appendChild(card);
@@ -10687,8 +10709,10 @@ async function loadChallenges(){
 
   // All my challenges, any status
   mineList.innerHTML = '';
-  mineEmpty.style.display = all.length === 0 ? 'block' : 'none';
-  all.forEach(({id, data:c})=>{
+  // Incoming invites are shown only in "Challenges waiting on you", so they are not repeated here.
+  const mineShown = all.filter(({data})=> !(data.status === 'awaiting_opponent_response' && data.challengerId !== currentUser.uid));
+  mineEmpty.style.display = mineShown.length === 0 ? 'block' : 'none';
+  mineShown.forEach(({id, data:c})=>{
     const amChallenger = c.challengerId === currentUser.uid;
     const otherTag = amChallenger ? c.opponentGamertag : c.challengerGamertag;
     let statusPill = '';
