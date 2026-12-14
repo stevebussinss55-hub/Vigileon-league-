@@ -1186,6 +1186,7 @@ html.play-mode .hero-cta button[onclick*="challenges"]{display:none !important;}
     <div class="nav-group">Account</div>
     <button data-view="wallet" id="walletNavBtn" style="display:none;"><span class="nav-ico">💰</span><span class="nav-label">Wallet</span></button>
     <button data-view="profile"><span class="nav-ico">👤</span><span class="nav-label">Profile</span></button>
+    <button data-view="settings"><span class="nav-ico">⚙️</span><span class="nav-label">Settings</span></button>
     <button data-view="confirm" id="confirmNavBtn" style="display:none;"><span class="nav-ico">✅</span><span class="nav-label">Confirm Results</span><span id="confirmBadge" class="nav-badge" style="display:none;"></span></button>
     <div class="nav-group">Info &amp; Support</div>
     <button data-view="rules"><span class="nav-ico">📘</span><span class="nav-label">How It Works</span></button>
@@ -1306,7 +1307,7 @@ html.play-mode .hero-cta button[onclick*="challenges"]{display:none !important;}
 </div>
 
 <!-- VIGILEON AI WIDGET (visible to everyone; admin-only actions are gated server-side) -->
-<div id="aiWidgetBtn" title="Vigileon AI" style="position:fixed;bottom:20px;right:20px;z-index:999;width:56px;height:56px;border-radius:50%;background:var(--lime);color:#0a0f0a;display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 4px 16px rgba(0,0,0,0.4);font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:11px;">vigileon</div>
+<div id="aiWidgetBtn" title="Vigileon AI" style="position:fixed;bottom:20px;right:20px;z-index:999;width:56px;height:56px;border-radius:50%;background:var(--lime);color:#0a0f0a;display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 4px 16px rgba(0,0,0,0.4);font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:11px;">AI</div>
 
 <div id="aiPanel" class="app-overlay" aria-hidden="true" inert style="display:none;flex-direction:column;position:fixed;bottom:86px;right:20px;z-index:999;width:min(480px, calc(100vw - 24px));max-height:75vh;background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:0 8px 32px rgba(0,0,0,0.5);overflow:hidden;">
   <div style="padding:14px 16px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;">
@@ -2185,6 +2186,122 @@ html.play-mode .hero-cta button[onclick*="challenges"]{display:none !important;}
     <div class="empty-state" id="confirmEmpty" style="display:none;">Nothing waiting on you right now.</div>
   </section>
 
+  <!-- SETTINGS (its own page: appearance, WhatsApp, notifications, responsible gambling, sign out, delete account) -->
+  <section class="section" id="view-settings">
+    <div class="section-banner banner-profile">
+      <div class="section-banner-inner">
+        <div class="section-banner-icon">⚙️</div>
+        <div>
+          <h3 class="section-banner-title">Settings</h3>
+          <p class="section-banner-sub">Appearance, WhatsApp, notifications, responsible gambling, and your account.</p>
+        </div>
+      </div>
+    </div>
+    <div class="card" id="settingsSignedOut" style="display:none;">
+      <p class="subtitle" style="margin:0;">Sign in to manage your account settings.</p>
+    </div>
+    <div class="card" id="appearanceCard">
+      <h3 style="margin:0 0 4px;font-family:'Space Grotesk',sans-serif;font-size:15px;color:var(--cyan);">Appearance</h3>
+      <p class="subtitle" style="margin:0 0 12px;">Choose how the app looks on this device.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button class="ghost theme-choice" id="themeDarkBtn" onclick="setThemeChoice('dark')">🌙 Dark</button>
+        <button class="ghost theme-choice" id="themeLightBtn" onclick="setThemeChoice('light')">☀️ Light</button>
+      </div>
+    </div>
+    <div class="card" id="whatsappCard" style="display:none;">
+      <h3 style="margin:0 0 4px;font-family:'Space Grotesk',sans-serif;font-size:15px;color:var(--cyan);">WhatsApp</h3>
+      <p class="subtitle" style="margin:0 0 12px;">Used only for 1v1 challenges. Your opponent sees it only after a challenge is accepted.</p>
+            <label>WhatsApp number <span style="color:var(--muted);font-size:11.5px;">(optional)</span></label>
+            <input type="tel" id="whatsappInput" placeholder="e.g. 0241234567" inputmode="tel" maxlength="20">
+            <label style="display:flex;align-items:flex-start;gap:8px;margin-top:10px;font-size:12.5px;">
+              <input type="checkbox" id="whatsappShareCheck" style="width:auto;margin-top:3px;">
+              <span>Let my 1v1 opponents see this number once a challenge is accepted. Nobody else can see it.</span>
+            </label>
+            <button class="ghost" id="saveWhatsappBtn" style="margin-top:10px;">Save WhatsApp number</button>
+            <div class="msg" id="whatsappMsg"></div>
+      
+    </div>
+
+    <!-- NOTIFICATION PREFERENCES — controls push only; the in-app Notifications page always
+         gets everything regardless of these toggles, so nothing is ever silently lost, this
+         just controls what interrupts you outside the app. -->
+    <div class="card" id="notifPrefsCard" style="display:none;">
+      <h3 style="margin:0 0 4px;font-family:'Space Grotesk',sans-serif;font-size:15px;color:var(--cyan);">Notification Preferences</h3>
+      <p style="color:var(--muted);font-size:12.5px;margin:0 0 14px;">Choose what sends you a push notification. Everything still shows up in your Notifications page either way — this only controls what pings your phone.</p>
+      <label style="display:flex;align-items:center;gap:10px;cursor:pointer;margin-bottom:12px;">
+        <input type="checkbox" id="notifPrefChallenges" style="width:auto;">
+        <span>Challenges &amp; matches <span style="color:var(--muted);font-size:11.5px;">— invites, accepted challenges, disputes, match reviews</span></span>
+      </label>
+      <label style="display:flex;align-items:center;gap:10px;cursor:pointer;margin-bottom:12px;">
+        <input type="checkbox" id="notifPrefPayouts" style="width:auto;">
+        <span>Payouts <span style="color:var(--muted);font-size:11.5px;">— when your winnings are sent</span></span>
+      </label>
+      <label style="display:flex;align-items:center;gap:10px;cursor:pointer;margin-bottom:12px;">
+        <input type="checkbox" id="notifPrefTournaments" style="width:auto;">
+        <span>Tournaments <span style="color:var(--muted);font-size:11.5px;">— your bracket is ready</span></span>
+      </label>
+      <label style="display:flex;align-items:center;gap:10px;cursor:pointer;margin-bottom:12px;">
+        <input type="checkbox" id="notifPrefAccount" style="width:auto;">
+        <span>Account <span style="color:var(--muted);font-size:11.5px;">— identity verification results</span></span>
+      </label>
+      <label style="display:flex;align-items:center;gap:10px;cursor:pointer;margin-bottom:16px;">
+        <input type="checkbox" id="notifPrefMessages" style="width:auto;">
+        <span>Messages <span style="color:var(--muted);font-size:11.5px;">— chat, DMs, and calls</span></span>
+      </label>
+      <button class="primary" id="saveNotifPrefsBtn">Save preferences</button>
+      <div class="msg" id="notifPrefsMsg"></div>
+    </div>
+
+    <!-- RESPONSIBLE GAMBLING — a personal stake limit (raising it is deliberately delayed
+         24h; lowering or clearing it is instant) and self-exclusion (a hard lock, never
+         reversible early — that's the entire point of the tool). Both are enforced at every
+         money-committing action across the site, not just shown here as advice. -->
+    <div class="card" id="responsibleGamblingCard" style="display:none;border-color:var(--cyan);">
+      <h3 style="margin:0 0 4px;font-family:'Space Grotesk',sans-serif;font-size:15px;color:var(--cyan);">🛡 Responsible Gambling</h3>
+      <p style="color:var(--muted);font-size:12.5px;margin:0 0 16px;">Tools to help you stay in control of your play. Both are enforced automatically — no need to rely on willpower alone.</p>
+
+      <label>Personal stake limit (GHS)</label>
+      <p style="font-size:11.5px;color:var(--muted);margin:-4px 0 8px;">Blocks any single challenge, tournament entry, or Quick Match above this amount. Leave blank to remove it.</p>
+      <input type="text" id="stakeLimitInput" placeholder="e.g. 20">
+      <button class="ghost" id="saveStakeLimitBtn" style="margin-top:8px;">Save limit</button>
+      <div id="stakeLimitStatus" style="font-size:12px;color:var(--muted);margin-top:8px;"></div>
+      <div class="msg" id="stakeLimitMsg"></div>
+
+      <div id="selfExclusionSection" style="margin-top:24px;padding-top:20px;border-top:1px solid var(--line);">
+        <div id="selfExclusionIdle">
+          <label>Self-exclusion</label>
+          <p style="font-size:11.5px;color:var(--muted);margin:-4px 0 12px;">Locks you out of joining any new challenge, tournament, or Quick Match for the period you choose. <b>This cannot be undone early once started</b> — not by you, not by the admin. That's what makes it work.</p>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button class="ghost" onclick="startSelfExclusion(24,'24 hours')">24 hours</button>
+            <button class="ghost" onclick="startSelfExclusion(168,'7 days')">7 days</button>
+            <button class="ghost" onclick="startSelfExclusion(720,'30 days')">30 days</button>
+            <button class="ghost" onclick="startSelfExclusion(2160,'90 days')">90 days</button>
+          </div>
+        </div>
+        <div id="selfExclusionActive" style="display:none;padding:14px;background:rgba(255,92,92,0.08);border:1px solid var(--danger);border-radius:10px;">
+          <div style="font-size:13.5px;color:var(--danger);">🔒 You're self-excluded until <b id="selfExclusionUntilText"></b></div>
+          <div style="font-size:11.5px;color:var(--muted);margin-top:4px;">New challenges, tournament entries, and Quick Match are locked until then.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- DELETE ACCOUNT (required by Google Play). Keeps match and payment records for disputes. -->
+    <div class="card" id="signOutCard" style="display:none;">
+      <h3 style="margin:0 0 4px;font-family:'Space Grotesk',sans-serif;font-size:15px;">Sign out</h3>
+      <p class="subtitle" style="margin:0 0 12px;">Sign out of Vigileon League on this device.</p>
+      <button class="ghost" onclick="confirmSignOut()">Sign out</button>
+    </div>
+    <div class="card" id="deleteAccountCard" style="margin-top:14px;display:none;">
+      <div style="font-weight:700;font-size:15px;margin-bottom:6px;">Delete account</div>
+      <div style="font-size:13px;color:var(--muted);line-height:1.5;">
+        This removes your profile and sign-in. Match and payment records are kept where the law or a dispute requires it.
+        You must withdraw any wallet balance and finish any active challenges first.
+      </div>
+      <div id="deleteAccountMsg" style="display:none;margin-top:10px;font-size:13px;"></div>
+      <button class="ghost" id="deleteAccountBtn" style="margin-top:12px;border-color:var(--danger);color:var(--danger);" onclick="deleteMyAccount()">Delete my account</button>
+    </div>
+  </section>
+
   <!-- PROFILE (account hub — matches, identity, payouts, settings) -->
   <section class="section" id="view-profile">
     <div class="section-banner banner-profile">
@@ -2424,107 +2541,6 @@ html.play-mode .hero-cta button[onclick*="challenges"]{display:none !important;}
       <div class="empty-state" id="blockedPlayersEmpty" style="display:none;">You haven't blocked anyone.</div>
     </div>
 
-    <h3 class="profile-section-head" id="profileSettingsHead" style="display:none;">Account settings</h3>
-    <div class="card" id="appearanceCard" style="display:none;">
-      <h3 style="margin:0 0 4px;font-family:'Space Grotesk',sans-serif;font-size:15px;color:var(--cyan);">Appearance</h3>
-      <p class="subtitle" style="margin:0 0 12px;">Choose how the app looks on this device.</p>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;">
-        <button class="ghost theme-choice" id="themeDarkBtn" onclick="setThemeChoice('dark')">🌙 Dark</button>
-        <button class="ghost theme-choice" id="themeLightBtn" onclick="setThemeChoice('light')">☀️ Light</button>
-      </div>
-    </div>
-    <div class="card" id="whatsappCard" style="display:none;">
-      <h3 style="margin:0 0 4px;font-family:'Space Grotesk',sans-serif;font-size:15px;color:var(--cyan);">WhatsApp</h3>
-      <p class="subtitle" style="margin:0 0 12px;">Used only for 1v1 challenges. Your opponent sees it only after a challenge is accepted.</p>
-            <label>WhatsApp number <span style="color:var(--muted);font-size:11.5px;">(optional)</span></label>
-            <input type="tel" id="whatsappInput" placeholder="e.g. 0241234567" inputmode="tel" maxlength="20">
-            <label style="display:flex;align-items:flex-start;gap:8px;margin-top:10px;font-size:12.5px;">
-              <input type="checkbox" id="whatsappShareCheck" style="width:auto;margin-top:3px;">
-              <span>Let my 1v1 opponents see this number once a challenge is accepted. Nobody else can see it.</span>
-            </label>
-            <button class="ghost" id="saveWhatsappBtn" style="margin-top:10px;">Save WhatsApp number</button>
-            <div class="msg" id="whatsappMsg"></div>
-      
-    </div>
-
-    <!-- NOTIFICATION PREFERENCES — controls push only; the in-app Notifications page always
-         gets everything regardless of these toggles, so nothing is ever silently lost, this
-         just controls what interrupts you outside the app. -->
-    <div class="card" id="notifPrefsCard" style="display:none;">
-      <h3 style="margin:0 0 4px;font-family:'Space Grotesk',sans-serif;font-size:15px;color:var(--cyan);">Notification Preferences</h3>
-      <p style="color:var(--muted);font-size:12.5px;margin:0 0 14px;">Choose what sends you a push notification. Everything still shows up in your Notifications page either way — this only controls what pings your phone.</p>
-      <label style="display:flex;align-items:center;gap:10px;cursor:pointer;margin-bottom:12px;">
-        <input type="checkbox" id="notifPrefChallenges" style="width:auto;">
-        <span>Challenges &amp; matches <span style="color:var(--muted);font-size:11.5px;">— invites, accepted challenges, disputes, match reviews</span></span>
-      </label>
-      <label style="display:flex;align-items:center;gap:10px;cursor:pointer;margin-bottom:12px;">
-        <input type="checkbox" id="notifPrefPayouts" style="width:auto;">
-        <span>Payouts <span style="color:var(--muted);font-size:11.5px;">— when your winnings are sent</span></span>
-      </label>
-      <label style="display:flex;align-items:center;gap:10px;cursor:pointer;margin-bottom:12px;">
-        <input type="checkbox" id="notifPrefTournaments" style="width:auto;">
-        <span>Tournaments <span style="color:var(--muted);font-size:11.5px;">— your bracket is ready</span></span>
-      </label>
-      <label style="display:flex;align-items:center;gap:10px;cursor:pointer;margin-bottom:12px;">
-        <input type="checkbox" id="notifPrefAccount" style="width:auto;">
-        <span>Account <span style="color:var(--muted);font-size:11.5px;">— identity verification results</span></span>
-      </label>
-      <label style="display:flex;align-items:center;gap:10px;cursor:pointer;margin-bottom:16px;">
-        <input type="checkbox" id="notifPrefMessages" style="width:auto;">
-        <span>Messages <span style="color:var(--muted);font-size:11.5px;">— chat, DMs, and calls</span></span>
-      </label>
-      <button class="primary" id="saveNotifPrefsBtn">Save preferences</button>
-      <div class="msg" id="notifPrefsMsg"></div>
-    </div>
-
-    <!-- RESPONSIBLE GAMBLING — a personal stake limit (raising it is deliberately delayed
-         24h; lowering or clearing it is instant) and self-exclusion (a hard lock, never
-         reversible early — that's the entire point of the tool). Both are enforced at every
-         money-committing action across the site, not just shown here as advice. -->
-    <div class="card" id="responsibleGamblingCard" style="display:none;border-color:var(--cyan);">
-      <h3 style="margin:0 0 4px;font-family:'Space Grotesk',sans-serif;font-size:15px;color:var(--cyan);">🛡 Responsible Gambling</h3>
-      <p style="color:var(--muted);font-size:12.5px;margin:0 0 16px;">Tools to help you stay in control of your play. Both are enforced automatically — no need to rely on willpower alone.</p>
-
-      <label>Personal stake limit (GHS)</label>
-      <p style="font-size:11.5px;color:var(--muted);margin:-4px 0 8px;">Blocks any single challenge, tournament entry, or Quick Match above this amount. Leave blank to remove it.</p>
-      <input type="text" id="stakeLimitInput" placeholder="e.g. 20">
-      <button class="ghost" id="saveStakeLimitBtn" style="margin-top:8px;">Save limit</button>
-      <div id="stakeLimitStatus" style="font-size:12px;color:var(--muted);margin-top:8px;"></div>
-      <div class="msg" id="stakeLimitMsg"></div>
-
-      <div id="selfExclusionSection" style="margin-top:24px;padding-top:20px;border-top:1px solid var(--line);">
-        <div id="selfExclusionIdle">
-          <label>Self-exclusion</label>
-          <p style="font-size:11.5px;color:var(--muted);margin:-4px 0 12px;">Locks you out of joining any new challenge, tournament, or Quick Match for the period you choose. <b>This cannot be undone early once started</b> — not by you, not by the admin. That's what makes it work.</p>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button class="ghost" onclick="startSelfExclusion(24,'24 hours')">24 hours</button>
-            <button class="ghost" onclick="startSelfExclusion(168,'7 days')">7 days</button>
-            <button class="ghost" onclick="startSelfExclusion(720,'30 days')">30 days</button>
-            <button class="ghost" onclick="startSelfExclusion(2160,'90 days')">90 days</button>
-          </div>
-        </div>
-        <div id="selfExclusionActive" style="display:none;padding:14px;background:rgba(255,92,92,0.08);border:1px solid var(--danger);border-radius:10px;">
-          <div style="font-size:13.5px;color:var(--danger);">🔒 You're self-excluded until <b id="selfExclusionUntilText"></b></div>
-          <div style="font-size:11.5px;color:var(--muted);margin-top:4px;">New challenges, tournament entries, and Quick Match are locked until then.</div>
-        </div>
-      </div>
-    </div>
-
-    <!-- DELETE ACCOUNT (required by Google Play). Keeps match and payment records for disputes. -->
-    <div class="card" id="signOutCard" style="display:none;">
-      <h3 style="margin:0 0 4px;font-family:'Space Grotesk',sans-serif;font-size:15px;">Sign out</h3>
-      <p class="subtitle" style="margin:0 0 12px;">Sign out of Vigileon League on this device.</p>
-      <button class="ghost" onclick="confirmSignOut()">Sign out</button>
-    </div>
-    <div class="card" id="deleteAccountCard" style="margin-top:14px;">
-      <div style="font-weight:700;font-size:15px;margin-bottom:6px;">Delete account</div>
-      <div style="font-size:13px;color:var(--muted);line-height:1.5;">
-        This removes your profile and sign-in. Match and payment records are kept where the law or a dispute requires it.
-        You must withdraw any wallet balance and finish any active challenges first.
-      </div>
-      <div id="deleteAccountMsg" style="display:none;margin-top:10px;font-size:13px;"></div>
-      <button class="ghost" id="deleteAccountBtn" style="margin-top:12px;border-color:var(--danger);color:var(--danger);" onclick="deleteMyAccount()">Delete my account</button>
-    </div>
   </section>
 
   <!-- FEEDBACK -->
@@ -3819,7 +3835,7 @@ function closeAuthScreen(){
 }
 
 /* ---------------- NAV ---------------- */
-const views = ['leaderboard','rules','tournaments','challenges','report','confirm','profile','feedback','admin','playerprofile','terms','clans','clanprofile','streams','wallet','notifications'];
+const views = ['leaderboard','rules','tournaments','challenges','report','confirm','profile','settings','feedback','admin','playerprofile','terms','clans','clanprofile','streams','wallet','notifications'];
 document.getElementById('nav').addEventListener('click', (e)=>{
   const btn = e.target.closest('button');
   if(!btn) return;
@@ -4414,10 +4430,11 @@ function updateGatedSections(){
   document.getElementById('walletSignedIn').style.display = currentUser ? 'block' : 'none';
   document.getElementById('walletNavBtn').style.display = currentUser ? 'flex' : 'none';
   document.getElementById('notifPrefsCard').style.display = currentUser ? 'block' : 'none';
-  ['appearanceCard','whatsappCard','signOutCard'].forEach(id=>{
+  ['whatsappCard','signOutCard','deleteAccountCard'].forEach(id=>{
     const el = document.getElementById(id);
     if(el) el.style.display = currentUser ? 'block' : 'none';
   });
+  document.getElementById('settingsSignedOut').style.display = currentUser ? 'none' : 'block';
   document.getElementById('responsibleGamblingCard').style.display = currentUser ? 'block' : 'none';
 }
 
