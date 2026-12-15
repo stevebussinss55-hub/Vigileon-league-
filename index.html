@@ -1204,7 +1204,6 @@ body.light-theme .card, body.light-theme .section-banner, body.light-theme .stat
 <div id="splashScreen" aria-live="polite" aria-busy="true" aria-label="Loading Vigileon League">
   <video id="introA" class="splash-intro" playsinline preload="auto" aria-hidden="true"></video>
   <video id="introB" class="splash-intro" playsinline preload="auto" aria-hidden="true"></video>
-  <button type="button" id="introSkip" class="splash-skip" style="display:none;">Skip</button>
   <div id="introGate" class="splash-gate" role="button" tabindex="0" aria-label="Start the intro">
     <div class="gate-glow" aria-hidden="true"></div>
     <img class="gate-logo" src="/icon-192.png?v=2026-09-10" alt="">
@@ -1224,12 +1223,11 @@ body.light-theme .card, body.light-theme .section-banner, body.light-theme .stat
 <script>
   (function(){
     var SPLASH_MIN_MS = 2500; // brief branded splash — long enough to read, not blocking
-    var CLIPS = ['/intro-v3-1.mp4', '/intro-v3-2.mp4', '/intro-v3-3.mp4'];
+    var CLIPS = ['/intro-v4-1.mp4', '/intro-v3-2.mp4', '/intro-v3-3.mp4'];
     var FADE_S = 3;           // the next clip fades in over the last 3 seconds of the current one
     var shownAt = Date.now();
     var loaded = false, introDone = true, safetyTimer = null;
     var splash = document.getElementById('splashScreen');
-    var skip = document.getElementById('introSkip');
     var gate = document.getElementById('introGate');
     var vids = [document.getElementById('introA'), document.getElementById('introB')];
 
@@ -1250,8 +1248,6 @@ body.light-theme .card, body.light-theme .section-banner, body.light-theme .stat
     if(vids[0] && vids[1] && splash){
       introDone = false;
       splash.classList.add('has-intro');
-      skip.style.display = 'block';
-      skip.addEventListener('click', finishIntro);
 
       vids[0].src = order[0];
       vids[0].style.zIndex = 2;
@@ -1362,7 +1358,6 @@ body.light-theme .card, body.light-theme .section-banner, body.light-theme .stat
       introDone = true;
       if(safetyTimer) clearTimeout(safetyTimer);
       vids.forEach(function(v){ try { v.pause(); } catch(e) {} });
-      if(skip) skip.style.display = 'none';
       if(gate) gate.classList.remove('show');
       clearTimeout(gateTimer);
       maybeHide();
