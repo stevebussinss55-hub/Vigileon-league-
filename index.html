@@ -1102,6 +1102,10 @@ body:not(.light-theme) .card, body:not(.light-theme) .section-banner, body:not(.
 body.light-theme .card, body.light-theme .section-banner, body.light-theme .stat-box{
   box-shadow:0 10px 30px rgba(20,30,50,0.10), inset 0 1px 0 rgba(255,255,255,0.85);
 }
+
+/* Input boxes and inner boxes were solid dark, which hid the background behind them. They now use
+   the see-through glass colour too. */
+[style*="background:var(--bg)"], .auth-field{background:var(--panel-2) !important;}
 </style>
 <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-7844390305288458"
      crossorigin="anonymous"></script>
@@ -1936,7 +1940,6 @@ body.light-theme .card, body.light-theme .section-banner, body.light-theme .stat
         </div>
       </div>
     </div>
-    <img src="/tournament-banner.jpg" alt="Vigileon League Tournaments" style="width:100%;max-width:520px;display:block;margin:0 auto 22px;border-radius:14px;border:1px solid var(--line);">
 
     <div class="card" id="createTournamentCard" style="display:none;">
       <h3 style="margin:0 0 14px;font-family:'Space Grotesk',sans-serif;font-size:15px;color:var(--cyan);" id="tournamentFormTitle">Create a tournament</h3>
@@ -2005,7 +2008,6 @@ body.light-theme .card, body.light-theme .section-banner, body.light-theme .stat
         </div>
       </div>
     </div>
-    <img src="/challenge-banner.jpg" alt="Vigileon League 1v1 Challenges" style="width:100%;max-width:520px;display:block;margin:0 auto 22px;border-radius:14px;border:1px solid var(--line);">
 
     <div class="card" id="createChallengeCard" style="display:none;">
       <h3 style="margin:0 0 14px;font-family:'Space Grotesk',sans-serif;font-size:15px;color:var(--cyan);">Challenge a player</h3>
