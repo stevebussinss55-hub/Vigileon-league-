@@ -926,7 +926,8 @@ html.play-mode [data-money]{display:none !important;}
   .splash-dots i{width:3px;height:3px;border-radius:50%;background:#C8FF3D;display:inline-block;animation:splashDot 1.2s ease-in-out infinite;}
   .splash-dots i:nth-child(2){animation-delay:.15s;}
   .splash-dots i:nth-child(3){animation-delay:.3s;}
-  .splash-intro{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#0B0F14;}
+  .splash-intro{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#0B0F14;opacity:0;transition:opacity 3s ease;}
+  .splash-intro.on{opacity:1;}
   .splash-skip{position:absolute;top:calc(14px + var(--sat));right:16px;z-index:3;padding:8px 16px;border-radius:999px;border:1px solid rgba(255,255,255,0.45);background:rgba(10,16,24,0.45);color:#fff;font:600 13px 'Inter',system-ui,sans-serif;cursor:pointer;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);}
   .splash-tap{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:3;padding:14px 28px;border-radius:999px;border:1px solid rgba(255,255,255,0.55);background:rgba(10,16,24,0.55);color:#fff;font:700 16px 'Inter',system-ui,sans-serif;cursor:pointer;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);}
   #splashScreen.has-intro .splash-cover,#splashScreen.has-intro .splash-shade,#splashScreen.has-intro .splash-footer{display:none;}
@@ -1185,9 +1186,9 @@ body.light-theme .card, body.light-theme .section-banner, body.light-theme .stat
      browser load), stays for a few seconds while the real page loads underneath, then
      fades out on its own. Sits on top of everything via a very high z-index. -->
 <div id="splashScreen" aria-live="polite" aria-busy="true" aria-label="Loading Vigileon League">
-  <video id="introVideo" class="splash-intro" playsinline preload="auto" aria-hidden="true" style="display:none;"></video>
+  <video id="introA" class="splash-intro" playsinline preload="auto" aria-hidden="true"></video>
+  <video id="introB" class="splash-intro" playsinline preload="auto" aria-hidden="true"></video>
   <button type="button" id="introSkip" class="splash-skip" style="display:none;">Skip</button>
-  <button type="button" id="introTap" class="splash-tap" style="display:none;">▶ Tap to play</button>
   <img class="splash-cover" src="/splash.jpg?v=2026-12-09" alt="">
   <div class="splash-shade" aria-hidden="true"></div>
   <div class="splash-footer">
@@ -1199,64 +1200,119 @@ body.light-theme .card, body.light-theme .section-banner, body.light-theme .stat
 <script>
   (function(){
     var SPLASH_MIN_MS = 2500; // brief branded splash — long enough to read, not blocking
-    var INTRO_CLIPS = ['/intro-1.mp4', '/intro-2.mp4', '/intro-3.mp4']; // all three play, in order, every launch
+    var CLIPS = ['/intro-v2-1.mp4', '/intro-v2-2.mp4', '/intro-v2-3.mp4'];
+    var FADE_S = 3;           // the next clip fades in over the last 3 seconds of the current one
     var shownAt = Date.now();
-    var loaded = false, introDone = true, clipIndex = 0, safetyTimer = null;
-    var video = document.getElementById('introVideo');
-    var skip = document.getElementById('introSkip');
-    var tap = document.getElementById('introTap');
+    var loaded = false, introDone = true, safetyTimer = null;
     var splash = document.getElementById('splashScreen');
+    var skip = document.getElementById('introSkip');
+    var vids = [document.getElementById('introA'), document.getElementById('introB')];
 
-    if(video){
+    // The starting clip changes every launch: launch 1 starts with clip 1, launch 2 with clip 2,
+    // launch 3 with clip 3, then it repeats. The other clips follow in turn.
+    var launchNo = 0;
+    try {
+      launchNo = parseInt(localStorage.getItem('vlIntroCount') || '0', 10) || 0;
+      localStorage.setItem('vlIntroCount', String(launchNo + 1));
+    } catch(e) {}
+    var order = CLIPS.map(function(_, k){ return CLIPS[(launchNo + k) % CLIPS.length]; });
+
+    var active = 0;      // which of the two video elements is showing
+    var clipNo = 0;      // which clip in "order" is showing
+    var crossing = false;
+    var soundListening = false;
+
+    if(vids[0] && vids[1] && splash){
       introDone = false;
-      video.style.display = 'block';
-      skip.style.display = 'block';
       splash.classList.add('has-intro');
-      video.addEventListener('ended', nextClip);
-      video.addEventListener('error', function(){ showTap(); });
-      tap.addEventListener('click', function(){ tap.style.display = 'none'; tryPlay(false); });
+      skip.style.display = 'block';
       skip.addEventListener('click', finishIntro);
-      playClip(0);
-      // Safety: the whole intro (about 85 seconds) never runs longer than this.
-      safetyTimer = setTimeout(finishIntro, 100000);
+
+      vids[0].src = order[0];
+      vids[0].style.zIndex = 2;
+      vids[0].style.transition = 'opacity 0.6s ease';   // quick fade-in for the very first clip
+      vids[1].src = order[1];                            // preload the next clip now
+      vids[1].style.zIndex = 1;
+
+      vids.forEach(function(v, idx){
+        v.addEventListener('timeupdate', function(){
+          if(idx !== active || crossing || !isFinite(v.duration)) return;
+          if(clipNo + 1 < order.length && v.currentTime >= v.duration - FADE_S) crossTo();
+        });
+        v.addEventListener('ended', function(){
+          if(idx !== active) return;
+          nextOrFinish();
+        });
+        v.addEventListener('error', function(){
+          if(idx !== active) return;
+          nextOrFinish();
+        });
+      });
+
+      safetyTimer = setTimeout(finishIntro, 100000); // the whole intro never runs longer than this
+      vids[0].classList.add('on');
+      play(vids[0]);
     }
 
-    function playClip(i){
-      clipIndex = i;
-      video.src = INTRO_CLIPS[i];
-      tryPlay(false);
-    }
-
-    // Phones often block video with sound until the player taps the screen. If that happens, the
-    // clip is played silently instead, so the intro still runs.
-    function tryPlay(silent){
+    function play(v){
       try {
-        video.muted = !!silent;
-        var p = video.play();
+        var p = v.play();
         if(p && p.catch){
           p.catch(function(){
-            if(!silent){ tryPlay(true); }   // try again silently
-            else { showTap(); }             // still blocked: let the player tap to start
+            // Phones block video with sound until the screen is touched. Play silently instead,
+            // and turn the sound on with the first touch anywhere on the screen.
+            v.muted = true;
+            var q = v.play();
+            if(q && q.catch) q.catch(finishIntro);
+            listenForSound();
           });
         }
-      } catch(e) { showTap(); }
+      } catch(e) { finishIntro(); }
     }
 
-    function showTap(){
-      if(introDone) return;
-      if(tap) tap.style.display = 'block';
+    function listenForSound(){
+      if(soundListening) return;
+      soundListening = true;
+      var unmute = function(){
+        vids.forEach(function(v){ v.muted = false; });
+        document.removeEventListener('touchstart', unmute);
+        document.removeEventListener('click', unmute);
+      };
+      document.addEventListener('touchstart', unmute, { passive: true });
+      document.addEventListener('click', unmute);
     }
 
-    function nextClip(){
-      if(clipIndex + 1 < INTRO_CLIPS.length){ playClip(clipIndex + 1); }
-      else { finishIntro(); }
+    function crossTo(){
+      crossing = true;
+      var from = vids[active], to = vids[1 - active];
+      var nextIndex = clipNo + 1;
+      to.muted = from.muted;
+      to.currentTime = 0;
+      to.style.transition = 'opacity ' + FADE_S + 's ease';
+      to.style.zIndex = 2;          // the incoming clip sits on top
+      from.style.zIndex = 1;
+      play(to);
+      to.classList.add('on');       // fades in over the current clip
+      active = 1 - active;
+      clipNo = nextIndex;
+      setTimeout(function(){
+        from.pause();
+        from.classList.remove('on');
+        if(clipNo + 1 < order.length) from.src = order[clipNo + 1];  // load the clip after this one
+        crossing = false;
+      }, FADE_S * 1000);
+    }
+
+    function nextOrFinish(){
+      if(clipNo + 1 < order.length) crossTo();
+      else finishIntro();
     }
 
     function finishIntro(){
       if(introDone) return;
       introDone = true;
       if(safetyTimer) clearTimeout(safetyTimer);
-      if(video){ try { video.pause(); } catch(e) {} }
+      vids.forEach(function(v){ try { v.pause(); } catch(e) {} });
       if(skip) skip.style.display = 'none';
       maybeHide();
     }
