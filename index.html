@@ -14940,18 +14940,25 @@ function vlMountSchedule(host, key, participants, names, otherUid, otherName, op
     var waBtn = host.querySelector('[data-act="whatsapp"]');
     if(waBtn) waBtn.onclick = async function(){
       waBtn.disabled = true;
+      // Open a blank tab straight away, while the tap still counts as a user action. Phones block
+      // a tab opened later (after the number is loaded), which is why nothing happened before.
+      var win = null;
+      try { win = window.open('about:blank', '_blank'); } catch(e) { win = null; }
       try{
         var snap = await db.collection('challengeContacts').doc(opts.whatsapp).get();
         var nums = snap.exists ? (snap.data().numbers || {}) : {};
         var num = nums[otherUid];
         if(!num){
+          if(win) try { win.close(); } catch(e) {}
           alert(other + ' has not shared a WhatsApp number for this challenge yet. Ask them to add their number in Settings and tick the share box.');
           return;
         }
         var myName = (currentUser && currentUser.displayName) || (names && names[me]) || 'your opponent';
         var text = 'Hi ' + other + ', it is ' + (names && names[me] ? names[me] : myName) + ' from Vigileon League. Let us agree a time for our 1v1 challenge.';
-        window.open('https://wa.me/' + num + '?text=' + encodeURIComponent(text), '_blank', 'noopener');
+        var url = 'https://wa.me/' + num + '?text=' + encodeURIComponent(text);
+        if(win){ win.location.href = url; } else { window.location.href = url; }
       }catch(err){
+        if(win) try { win.close(); } catch(e) {}
         alert('Could not open WhatsApp. Please check your connection and try again.');
       }finally{
         waBtn.disabled = false;
