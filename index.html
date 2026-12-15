@@ -928,6 +928,7 @@ html.play-mode [data-money]{display:none !important;}
   .splash-dots i:nth-child(3){animation-delay:.3s;}
   .splash-intro{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#0B0F14;}
   .splash-skip{position:absolute;top:calc(14px + var(--sat));right:16px;z-index:3;padding:8px 16px;border-radius:999px;border:1px solid rgba(255,255,255,0.45);background:rgba(10,16,24,0.45);color:#fff;font:600 13px 'Inter',system-ui,sans-serif;cursor:pointer;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);}
+  .splash-tap{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:3;padding:14px 28px;border-radius:999px;border:1px solid rgba(255,255,255,0.55);background:rgba(10,16,24,0.55);color:#fff;font:700 16px 'Inter',system-ui,sans-serif;cursor:pointer;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);}
   #splashScreen.has-intro .splash-cover,#splashScreen.has-intro .splash-shade,#splashScreen.has-intro .splash-footer{display:none;}
   @keyframes splashDot{0%,80%,100%{opacity:.25;transform:translateY(0);}40%{opacity:1;transform:translateY(-2px);}}
   @media (prefers-reduced-motion: reduce){ .splash-bar span,.splash-dots i{animation:none !important;} .splash-bar span{width:100%;opacity:.5;} }
@@ -1186,6 +1187,7 @@ body.light-theme .card, body.light-theme .section-banner, body.light-theme .stat
 <div id="splashScreen" aria-live="polite" aria-busy="true" aria-label="Loading Vigileon League">
   <video id="introVideo" class="splash-intro" playsinline preload="auto" aria-hidden="true" style="display:none;"></video>
   <button type="button" id="introSkip" class="splash-skip" style="display:none;">Skip</button>
+  <button type="button" id="introTap" class="splash-tap" style="display:none;">▶ Tap to play</button>
   <img class="splash-cover" src="/splash.jpg?v=2026-12-09" alt="">
   <div class="splash-shade" aria-hidden="true"></div>
   <div class="splash-footer">
@@ -1202,6 +1204,7 @@ body.light-theme .card, body.light-theme .section-banner, body.light-theme .stat
     var loaded = false, introDone = true, clipIndex = 0, safetyTimer = null;
     var video = document.getElementById('introVideo');
     var skip = document.getElementById('introSkip');
+    var tap = document.getElementById('introTap');
     var splash = document.getElementById('splashScreen');
 
     if(video){
@@ -1210,7 +1213,8 @@ body.light-theme .card, body.light-theme .section-banner, body.light-theme .stat
       skip.style.display = 'block';
       splash.classList.add('has-intro');
       video.addEventListener('ended', nextClip);
-      video.addEventListener('error', finishIntro);
+      video.addEventListener('error', function(){ showTap(); });
+      tap.addEventListener('click', function(){ tap.style.display = 'none'; tryPlay(false); });
       skip.addEventListener('click', finishIntro);
       playClip(0);
       // Safety: the whole intro (about 85 seconds) never runs longer than this.
@@ -1231,10 +1235,16 @@ body.light-theme .card, body.light-theme .section-banner, body.light-theme .stat
         var p = video.play();
         if(p && p.catch){
           p.catch(function(){
-            if(!silent){ tryPlay(true); } else { finishIntro(); }
+            if(!silent){ tryPlay(true); }   // try again silently
+            else { showTap(); }             // still blocked: let the player tap to start
           });
         }
-      } catch(e) { finishIntro(); }
+      } catch(e) { showTap(); }
+    }
+
+    function showTap(){
+      if(introDone) return;
+      if(tap) tap.style.display = 'block';
     }
 
     function nextClip(){
