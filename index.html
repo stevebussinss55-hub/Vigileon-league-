@@ -115,9 +115,9 @@ html.play-mode [data-money]{display:none !important;}
   :root{
     color-scheme: dark;
     --bg:#0B0F14;
-    --panel:rgba(16,22,30,0.52);
-    --panel-2:rgba(28,38,52,0.46);
-    --line:#243040;
+    --panel:rgba(10,16,24,0.30);
+    --panel-2:rgba(10,16,24,0.22);
+    --line:rgba(255,255,255,0.20);
     --text:#E8EDF2;
     --muted:#7C8896;
     --lime:#C8FF3D;
@@ -132,7 +132,7 @@ html.play-mode [data-money]{display:none !important;}
     --green:#6BCB77;
     --slate:#94A3B8;
     --radius:10px;
-    --header-bg:rgba(11,15,20,0.42);
+    --header-bg:rgba(10,16,24,0.26);
     --nav-h:64px;
     --sat:env(safe-area-inset-top, 0px);
     --sar:env(safe-area-inset-right, 0px);
@@ -145,9 +145,9 @@ html.play-mode [data-money]{display:none !important;}
   body.light-theme{
     color-scheme: light;
     --bg:#F4F6F9;
-    --panel:rgba(255,255,255,0.58);
-    --panel-2:rgba(238,242,246,0.50);
-    --line:#D9E0E8;
+    --panel:rgba(255,255,255,0.30);
+    --panel-2:rgba(255,255,255,0.22);
+    --line:rgba(255,255,255,0.80);
     --text:#101418;
     --muted:#5B6675;
     --lime:#7EA800;
@@ -161,7 +161,7 @@ html.play-mode [data-money]{display:none !important;}
     --gold:#9C7A00;
     --green:#2E7D32;
     --slate:#475569;
-    --header-bg:rgba(255,255,255,0.45);
+    --header-bg:rgba(255,255,255,0.30);
   }
   body.light-theme input[type=text],
   body.light-theme input[type=email],
@@ -221,8 +221,8 @@ html.play-mode [data-money]{display:none !important;}
   /* Glass look: panels are see-through and blurred, so the background photo shows through. */
   .card, .auth-card, .section-banner, .stat-box, .auth-trust, .user-chip,
   header, #nav, #sideMenu {
-    -webkit-backdrop-filter: blur(14px) saturate(140%);
-    backdrop-filter: blur(14px) saturate(140%);
+    -webkit-backdrop-filter: blur(18px) saturate(160%);
+    backdrop-filter: blur(18px) saturate(160%);
   }
   ::selection{background:var(--lime);color:#0B0F14;}
 
@@ -1090,6 +1090,18 @@ html.play-mode .hero-cta button[onclick*="challenges"]{display:none !important;}
       linear-gradient(rgba(11,15,20,0.45), rgba(11,15,20,0.60)),
       url('/bg-panel-v2.jpg') center / cover no-repeat var(--bg) !important;
   }
+
+/* GLASS PANELS: every card, box and menu is see-through with a blurred frosted edge and a soft
+   highlight on its top edge, so the background shows through and text stays easy to read. */
+.card, .auth-card, .section-banner, .stat-box, .user-chip, #sideMenu, header, #nav{
+  box-shadow:0 10px 30px rgba(0,0,0,0.22), inset 0 1px 0 rgba(255,255,255,0.14);
+}
+body:not(.light-theme) .card, body:not(.light-theme) .section-banner, body:not(.light-theme) .stat-box{
+  text-shadow:0 1px 2px rgba(0,0,0,0.35);
+}
+body.light-theme .card, body.light-theme .section-banner, body.light-theme .stat-box{
+  box-shadow:0 10px 30px rgba(20,30,50,0.10), inset 0 1px 0 rgba(255,255,255,0.85);
+}
 </style>
 <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-7844390305288458"
      crossorigin="anonymous"></script>
