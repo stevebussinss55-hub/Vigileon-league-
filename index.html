@@ -1184,7 +1184,7 @@ body.light-theme .card, body.light-theme .section-banner, body.light-theme .stat
      browser load), stays for a few seconds while the real page loads underneath, then
      fades out on its own. Sits on top of everything via a very high z-index. -->
 <div id="splashScreen" aria-live="polite" aria-busy="true" aria-label="Loading Vigileon League">
-  <video id="introVideo" class="splash-intro" muted playsinline preload="auto" aria-hidden="true" style="display:none;"></video>
+  <video id="introVideo" class="splash-intro" playsinline preload="auto" aria-hidden="true" style="display:none;"></video>
   <button type="button" id="introSkip" class="splash-skip" style="display:none;">Skip</button>
   <img class="splash-cover" src="/splash.jpg?v=2026-12-09" alt="">
   <div class="splash-shade" aria-hidden="true"></div>
@@ -1213,16 +1213,27 @@ body.light-theme .card, body.light-theme .section-banner, body.light-theme .stat
       video.addEventListener('error', finishIntro);
       skip.addEventListener('click', finishIntro);
       playClip(0);
-      // Safety: the whole intro (3 clips x 20s) never runs longer than this.
-      safetyTimer = setTimeout(finishIntro, 65000);
+      // Safety: the whole intro (about 85 seconds) never runs longer than this.
+      safetyTimer = setTimeout(finishIntro, 100000);
     }
 
     function playClip(i){
       clipIndex = i;
       video.src = INTRO_CLIPS[i];
+      tryPlay(false);
+    }
+
+    // Phones often block video with sound until the player taps the screen. If that happens, the
+    // clip is played silently instead, so the intro still runs.
+    function tryPlay(silent){
       try {
+        video.muted = !!silent;
         var p = video.play();
-        if(p && p.catch) p.catch(finishIntro);
+        if(p && p.catch){
+          p.catch(function(){
+            if(!silent){ tryPlay(true); } else { finishIntro(); }
+          });
+        }
       } catch(e) { finishIntro(); }
     }
 
