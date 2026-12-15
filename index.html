@@ -928,8 +928,24 @@ html.play-mode [data-money]{display:none !important;}
   .splash-dots i:nth-child(3){animation-delay:.3s;}
   .splash-intro{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#0B0F14;opacity:0;transition:opacity 3s ease;}
   .splash-intro.on{opacity:1;}
-  .splash-skip{position:absolute;top:calc(14px + var(--sat));right:16px;z-index:3;padding:8px 16px;border-radius:999px;border:1px solid rgba(255,255,255,0.45);background:rgba(10,16,24,0.45);color:#fff;font:600 13px 'Inter',system-ui,sans-serif;cursor:pointer;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);}
+  .splash-skip{position:absolute;top:calc(14px + var(--sat));right:16px;z-index:5;padding:8px 16px;border-radius:999px;border:1px solid rgba(255,255,255,0.45);background:rgba(10,16,24,0.45);color:#fff;font:600 13px 'Inter',system-ui,sans-serif;cursor:pointer;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);}
   .splash-tap{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:3;padding:14px 28px;border-radius:999px;border:1px solid rgba(255,255,255,0.55);background:rgba(10,16,24,0.55);color:#fff;font:700 16px 'Inter',system-ui,sans-serif;cursor:pointer;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);}
+  .splash-gate{position:absolute;inset:0;z-index:4;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center;overflow:hidden;cursor:pointer;-webkit-tap-highlight-color:transparent;background:radial-gradient(circle at 50% 28%,rgba(52,230,216,0.28),transparent 55%),radial-gradient(circle at 50% 88%,rgba(255,213,77,0.20),transparent 55%),linear-gradient(180deg,rgba(7,11,18,0.55),rgba(7,11,18,0.82)),url('/bg-gate-v1.jpg') center / cover no-repeat #0B0F14;}
+  .splash-gate.show{display:flex;animation:gateIn .6s ease both;}
+  .gate-glow{position:absolute;left:50%;top:38%;width:340px;height:340px;margin:-170px 0 0 -170px;border-radius:50%;background:radial-gradient(circle,rgba(200,255,61,0.22),transparent 65%);animation:gateBreathe 4s ease-in-out infinite;pointer-events:none;}
+  .gate-logo{position:relative;width:96px;height:96px;border-radius:24px;box-shadow:0 0 46px rgba(200,255,61,0.35),0 0 0 1px rgba(255,255,255,0.12);}
+  .gate-title{position:relative;font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:clamp(26px,7vw,40px);letter-spacing:3px;color:#fff;margin-top:6px;}
+  .gate-title em{font-style:normal;color:#C8FF3D;}
+  .gate-sub{position:relative;font-family:'IBM Plex Mono',monospace;font-size:12px;letter-spacing:3px;text-transform:uppercase;color:#34E6D8;}
+  .gate-ring{position:relative;width:156px;height:156px;margin-top:22px;border-radius:50%;display:flex;align-items:center;justify-content:center;}
+  .gate-ring::before{content:"";position:absolute;inset:0;border-radius:50%;padding:3px;background:conic-gradient(from 0deg,#C8FF3D,#34E6D8,#FFD54D,#C8FF3D);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);animation:gateSpin 3.5s linear infinite;}
+  .gate-ring span{position:relative;font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:18px;letter-spacing:3px;color:#fff;text-shadow:0 0 18px rgba(200,255,61,0.6);}
+  .gate-pulse{position:absolute;inset:-6px;border-radius:50%;border:2px solid rgba(200,255,61,0.55);animation:gatePulse 2.2s ease-out infinite;}
+  .gate-hint{position:relative;font-size:13px;color:rgba(255,255,255,0.72);margin-top:8px;}
+  @keyframes gateSpin{to{transform:rotate(360deg);}}
+  @keyframes gatePulse{from{transform:scale(1);opacity:0.9;}to{transform:scale(1.45);opacity:0;}}
+  @keyframes gateBreathe{0%,100%{transform:scale(1);opacity:0.8;}50%{transform:scale(1.12);opacity:1;}}
+  @keyframes gateIn{from{opacity:0;}to{opacity:1;}}
   #splashScreen.has-intro .splash-cover,#splashScreen.has-intro .splash-shade,#splashScreen.has-intro .splash-footer{display:none;}
   @keyframes splashDot{0%,80%,100%{opacity:.25;transform:translateY(0);}40%{opacity:1;transform:translateY(-2px);}}
   @media (prefers-reduced-motion: reduce){ .splash-bar span,.splash-dots i{animation:none !important;} .splash-bar span{width:100%;opacity:.5;} }
@@ -1189,6 +1205,14 @@ body.light-theme .card, body.light-theme .section-banner, body.light-theme .stat
   <video id="introA" class="splash-intro" playsinline preload="auto" aria-hidden="true"></video>
   <video id="introB" class="splash-intro" playsinline preload="auto" aria-hidden="true"></video>
   <button type="button" id="introSkip" class="splash-skip" style="display:none;">Skip</button>
+  <div id="introGate" class="splash-gate" role="button" tabindex="0" aria-label="Start the intro">
+    <div class="gate-glow" aria-hidden="true"></div>
+    <img class="gate-logo" src="/icon-192.png?v=2026-09-10" alt="">
+    <div class="gate-title">VIGILEON <em>LEAGUE</em></div>
+    <div class="gate-sub">Enter the arena</div>
+    <div class="gate-ring"><div class="gate-pulse" aria-hidden="true"></div><span>▶ START</span></div>
+    <div class="gate-hint">Tap anywhere to start with sound</div>
+  </div>
   <img class="splash-cover" src="/splash.jpg?v=2026-12-09" alt="">
   <div class="splash-shade" aria-hidden="true"></div>
   <div class="splash-footer">
@@ -1206,6 +1230,7 @@ body.light-theme .card, body.light-theme .section-banner, body.light-theme .stat
     var loaded = false, introDone = true, safetyTimer = null;
     var splash = document.getElementById('splashScreen');
     var skip = document.getElementById('introSkip');
+    var gate = document.getElementById('introGate');
     var vids = [document.getElementById('introA'), document.getElementById('introB')];
 
     // The starting clip changes every launch: launch 1 starts with clip 1, launch 2 with clip 2,
@@ -1254,32 +1279,40 @@ body.light-theme .card, body.light-theme .section-banner, body.light-theme .stat
       play(vids[0]);
     }
 
+    var gatePending = null, gateTimer = null;
+
     function play(v){
       try {
         var p = v.play();
-        if(p && p.catch){
-          p.catch(function(){
-            // Phones block video with sound until the screen is touched. Play silently instead,
-            // and turn the sound on with the first touch anywhere on the screen.
-            v.muted = true;
-            var q = v.play();
-            if(q && q.catch) q.catch(finishIntro);
-            listenForSound();
-          });
-        }
+        if(p && p.catch){ p.catch(function(){ showGate(v); }); }  // sound is blocked until the player touches the screen
+      } catch(e) { showGate(v); }
+    }
+
+    function showGate(v){
+      if(introDone) return;
+      if(!gate){ finishIntro(); return; }
+      gatePending = v;
+      gate.classList.add('show');
+      clearTimeout(gateTimer);
+      gateTimer = setTimeout(finishIntro, 25000); // never keep players waiting forever
+    }
+
+    function startFromGate(){
+      if(!gatePending) return;
+      var v = gatePending;
+      gatePending = null;
+      gate.classList.remove('show');
+      clearTimeout(gateTimer);
+      v.muted = false;   // this tap is the user gesture phones need to allow sound
+      try {
+        var p = v.play();
+        if(p && p.catch) p.catch(finishIntro);
       } catch(e) { finishIntro(); }
     }
 
-    function listenForSound(){
-      if(soundListening) return;
-      soundListening = true;
-      var unmute = function(){
-        vids.forEach(function(v){ v.muted = false; });
-        document.removeEventListener('touchstart', unmute);
-        document.removeEventListener('click', unmute);
-      };
-      document.addEventListener('touchstart', unmute, { passive: true });
-      document.addEventListener('click', unmute);
+    if(gate){
+      gate.addEventListener('click', startFromGate);
+      gate.addEventListener('keydown', function(e){ if(e.key === 'Enter' || e.key === ' ') startFromGate(); });
     }
 
     function crossTo(){
@@ -1314,6 +1347,8 @@ body.light-theme .card, body.light-theme .section-banner, body.light-theme .stat
       if(safetyTimer) clearTimeout(safetyTimer);
       vids.forEach(function(v){ try { v.pause(); } catch(e) {} });
       if(skip) skip.style.display = 'none';
+      if(gate) gate.classList.remove('show');
+      clearTimeout(gateTimer);
       maybeHide();
     }
 
