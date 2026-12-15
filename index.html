@@ -1807,7 +1807,7 @@ html.play-mode .hero-cta button[onclick*="challenges"]{display:none !important;}
       <ol>
         <li>In a bracket match or a 1v1 challenge, open <b>Match time</b> and propose a date and time.</li>
         <li>Your opponent accepts it or suggests another time. Once you both agree, the time shows on both sides.</li>
-        <li>Use <b>Message opponent</b> to talk about the time. WhatsApp is coming soon.</li>
+        <li>Use <b>Message opponent</b> to talk about the time. In a 1v1 challenge you can also tap <b>WhatsApp</b>, if your opponent has shared their number in Settings.</li>
         <li>If your opponent does not show up, message them, then tell the admin with your screenshot. Automatic forfeits are not in place yet.</li>
       </ol>
       <h3>Predictions and lobby chat</h3>
@@ -14709,9 +14709,9 @@ function vlMountSchedule(host, key, participants, names, otherUid, otherName, op
     }
     var footer = '<div class="vl-sched-row">'
       + (opts.message && otherUid ? '<button type="button" class="vl-sched-btn" data-act="message">Message ' + escapeHtml(other) + '</button>' : '')
-      + '<button type="button" class="vl-sched-btn" disabled title="Coming soon">WhatsApp · coming soon</button>'
+      + (opts.whatsapp && otherUid ? '<button type="button" class="vl-sched-btn" data-act="whatsapp">WhatsApp ' + escapeHtml(other) + '</button>' : '')
       + '</div>'
-      + '<div class="vl-sched-hint">Agree a time here so you both know when to play. WhatsApp contact is coming soon.</div>';
+      + '<div class="vl-sched-hint">Agree a time here so you both know when to play.' + (opts.whatsapp ? ' Tap WhatsApp to chat on WhatsApp.' : '') + '</div>';
     host.innerHTML = '<div class="vl-sched"><div class="vl-sched-title">Match time</div>'
       + '<div class="vl-sched-status">' + statusText + '</div>'
       + '<div class="vl-sched-row">' + controls + '</div>'
@@ -14723,6 +14723,27 @@ function vlMountSchedule(host, key, participants, names, otherUid, otherName, op
   function bind(s){
     var msgBtn = host.querySelector('[data-act="message"]');
     if(msgBtn) msgBtn.onclick = function(){ openDmChat(otherUid, otherName); };
+
+    var waBtn = host.querySelector('[data-act="whatsapp"]');
+    if(waBtn) waBtn.onclick = async function(){
+      waBtn.disabled = true;
+      try{
+        var snap = await db.collection('challengeContacts').doc(opts.whatsapp).get();
+        var nums = snap.exists ? (snap.data().numbers || {}) : {};
+        var num = nums[otherUid];
+        if(!num){
+          alert(other + ' has not shared a WhatsApp number for this challenge yet. Ask them to add their number in Settings and tick the share box.');
+          return;
+        }
+        var myName = (currentUser && currentUser.displayName) || (names && names[me]) || 'your opponent';
+        var text = 'Hi ' + other + ', it is ' + (names && names[me] ? names[me] : myName) + ' from Vigileon League. Let us agree a time for our 1v1 challenge.';
+        window.open('https://wa.me/' + num + '?text=' + encodeURIComponent(text), '_blank', 'noopener');
+      }catch(err){
+        alert('Could not open WhatsApp. Please check your connection and try again.');
+      }finally{
+        waBtn.disabled = false;
+      }
+    };
 
     var accept = host.querySelector('[data-act="accept"]');
     if(accept) accept.onclick = async function(){
@@ -14894,7 +14915,7 @@ function vlMountChallengeSchedule(challengeId){
   var names = {}; names[c.challengerId] = c.challengerGamertag; names[c.opponentId] = c.opponentGamertag;
   var otherUid = c.challengerId === currentUser.uid ? c.opponentId : c.challengerId;
   var otherName = c.challengerId === currentUser.uid ? c.opponentGamertag : c.challengerGamertag;
-  vlMountSchedule(host, 'c_' + challengeId, [c.challengerId, c.opponentId], names, otherUid, otherName, { message: false, forfeit: true });
+  vlMountSchedule(host, 'c_' + challengeId, [c.challengerId, c.opponentId], names, otherUid, otherName, { message: false, forfeit: true, whatsapp: challengeId });
 }
 
 (function(){
