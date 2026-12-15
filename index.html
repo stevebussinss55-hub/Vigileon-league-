@@ -1281,11 +1281,18 @@ body.light-theme .card, body.light-theme .section-banner, body.light-theme .stat
 
     var gatePending = null, gateTimer = null;
 
-    function play(v){
+    // Play a clip. The very first clip shows the start screen if the phone blocks sound.
+    // Later clips never stop for a tap: if they are blocked, they play silently instead.
+    function play(v, isLaterClip){
       try {
         var p = v.play();
-        if(p && p.catch){ p.catch(function(){ showGate(v); }); }  // sound is blocked until the player touches the screen
-      } catch(e) { showGate(v); }
+        if(p && p.catch){
+          p.catch(function(){
+            if(isLaterClip){ v.muted = true; var q = v.play(); if(q && q.catch) q.catch(finishIntro); }
+            else { showGate(v); }
+          });
+        }
+      } catch(e) { if(isLaterClip) finishIntro(); else showGate(v); }
     }
 
     function showGate(v){
@@ -1304,6 +1311,15 @@ body.light-theme .card, body.light-theme .section-banner, body.light-theme .stat
       gate.classList.remove('show');
       clearTimeout(gateTimer);
       v.muted = false;   // this tap is the user gesture phones need to allow sound
+      // Unlock the second clip now, while the tap is still active, so it can start with sound later
+      // without another tap. It is paused straight away and starts again when its turn comes.
+      var other = vids[1 - active];
+      try {
+        other.muted = false;
+        var u = other.play();
+        if(u && u.then){ u.then(function(){ other.pause(); }, function(){}); }
+        else { other.pause(); }
+      } catch(e) {}
       try {
         var p = v.play();
         if(p && p.catch) p.catch(finishIntro);
@@ -1324,7 +1340,7 @@ body.light-theme .card, body.light-theme .section-banner, body.light-theme .stat
       to.style.transition = 'opacity ' + FADE_S + 's ease';
       to.style.zIndex = 2;          // the incoming clip sits on top
       from.style.zIndex = 1;
-      play(to);
+      play(to, true);
       to.classList.add('on');       // fades in over the current clip
       active = 1 - active;
       clipNo = nextIndex;
