@@ -1197,53 +1197,59 @@ body.light-theme .card, body.light-theme .section-banner, body.light-theme .stat
 <script>
   (function(){
     var SPLASH_MIN_MS = 2500; // brief branded splash — long enough to read, not blocking
-    var INTRO_CLIPS = ['/intro-1.mp4', '/intro-2.mp4', '/intro-3.mp4'];
+    var INTRO_CLIPS = ['/intro-1.mp4', '/intro-2.mp4', '/intro-3.mp4']; // all three play, in order, every launch
     var shownAt = Date.now();
-    var loaded = false, introDone = true;
+    var loaded = false, introDone = true, clipIndex = 0, safetyTimer = null;
     var video = document.getElementById('introVideo');
     var skip = document.getElementById('introSkip');
     var splash = document.getElementById('splashScreen');
 
-    // Play one random clip once per browser session (sessionStorage is wrapped: it can be blocked).
-    var seen = false;
-    try { seen = sessionStorage.getItem('vlIntroSeen') === '1'; } catch(e) {}
-    if(video && !seen){
+    if(video){
       introDone = false;
-      try { sessionStorage.setItem('vlIntroSeen', '1'); } catch(e) {}
-      video.src = INTRO_CLIPS[Math.floor(Math.random() * INTRO_CLIPS.length)];
       video.style.display = 'block';
       skip.style.display = 'block';
       splash.classList.add('has-intro');
-      video.addEventListener('ended', finishIntro);
+      video.addEventListener('ended', nextClip);
       video.addEventListener('error', finishIntro);
       skip.addEventListener('click', finishIntro);
+      playClip(0);
+      // Safety: the whole intro (3 clips x 20s) never runs longer than this.
+      safetyTimer = setTimeout(finishIntro, 65000);
+    }
+
+    function playClip(i){
+      clipIndex = i;
+      video.src = INTRO_CLIPS[i];
       try {
         var p = video.play();
         if(p && p.catch) p.catch(finishIntro);
       } catch(e) { finishIntro(); }
-      setTimeout(finishIntro, 12000); // safety: never keep the intro longer than this
+    }
+
+    function nextClip(){
+      if(clipIndex + 1 < INTRO_CLIPS.length){ playClip(clipIndex + 1); }
+      else { finishIntro(); }
     }
 
     function finishIntro(){
       if(introDone) return;
       introDone = true;
+      if(safetyTimer) clearTimeout(safetyTimer);
       if(video){ try { video.pause(); } catch(e) {} }
       if(skip) skip.style.display = 'none';
       maybeHide();
     }
 
     function maybeHide(){
-      if(!loaded || !introDone) return;
-      if(!splash) return;
+      if(!loaded || !introDone || !splash) return;
       var elapsed = Date.now() - shownAt;
       var wait = Math.max(0, SPLASH_MIN_MS - elapsed);
+      loaded = false; // hide only once
       setTimeout(function(){
         splash.style.opacity = '0';
         splash.setAttribute('aria-busy','false');
         setTimeout(function(){ splash.remove(); }, 500); // matches the CSS transition duration
       }, wait);
-      loaded = false; // hide only once
-      introDone = true;
     }
 
     function hideSplash(){
