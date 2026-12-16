@@ -1204,6 +1204,7 @@ body.light-theme .card, body.light-theme .section-banner, body.light-theme .stat
 <div id="splashScreen" aria-live="polite" aria-busy="true" aria-label="Loading Vigileon League">
   <video id="introA" class="splash-intro" playsinline preload="auto" aria-hidden="true"></video>
   <video id="introB" class="splash-intro" playsinline preload="auto" aria-hidden="true"></video>
+  <button type="button" id="introSkip" class="splash-skip" style="display:none;">Skip</button>
   <div id="introGate" class="splash-gate" role="button" tabindex="0" aria-label="Start the intro">
     <div class="gate-glow" aria-hidden="true"></div>
     <img class="gate-logo" src="/icon-192.png?v=2026-09-10" alt="">
@@ -1229,6 +1230,7 @@ body.light-theme .card, body.light-theme .section-banner, body.light-theme .stat
     var loaded = false, introDone = true, safetyTimer = null;
     var splash = document.getElementById('splashScreen');
     var gate = document.getElementById('introGate');
+    var skip = document.getElementById('introSkip');
     var vids = [document.getElementById('introA'), document.getElementById('introB')];
 
     // The starting clip changes every launch: launch 1 starts with clip 1, launch 2 with clip 2,
@@ -1248,6 +1250,8 @@ body.light-theme .card, body.light-theme .section-banner, body.light-theme .stat
     if(vids[0] && vids[1] && splash){
       introDone = false;
       splash.classList.add('has-intro');
+      skip.style.display = 'block';
+      skip.addEventListener('click', finishIntro);
 
       vids[0].src = order[0];
       vids[0].style.zIndex = 2;
@@ -1359,6 +1363,7 @@ body.light-theme .card, body.light-theme .section-banner, body.light-theme .stat
       if(safetyTimer) clearTimeout(safetyTimer);
       vids.forEach(function(v){ try { v.pause(); } catch(e) {} });
       if(gate) gate.classList.remove('show');
+      if(skip) skip.style.display = 'none';
       clearTimeout(gateTimer);
       maybeHide();
     }
