@@ -611,6 +611,18 @@ async function handlePaystackTransfer({ request, env }) {
     let amountGHS = collection === 'challengePayoutRequests' ? reqData.amountGHS : (reqData.amountGHS || parseFloat(manualAmountGHS));
     if (!amountGHS || isNaN(amountGHS) || amountGHS <= 0) return jsonRes({ error: 'No valid payout amount for this request.' }, 400);
 
+    // Tournament payouts: the amount must be one of the tournament's own prize amounts, so a player
+    // can't ask for more than the prizes. (Tournaments with no prize amounts are left to the admin.)
+    if (collection === 'withdrawalRequests' && reqData.tournamentId) {
+      const tDoc = await getDocObj(base, token, `tournaments/${encodeURIComponent(reqData.tournamentId)}`);
+      if (tDoc && tDoc.data) {
+        const prizes = [tDoc.data.prize1GHS, tDoc.data.prize2GHS, tDoc.data.prize3GHS].map(Number).filter(n => n > 0);
+        if (prizes.length && !prizes.some(p => Math.abs(p - Number(amountGHS)) < 0.001)) {
+          return jsonRes({ error: 'The payout amount (GHS ' + Number(amountGHS).toFixed(2) + ') does not match this tournament\'s prize amounts. Check the request before paying.' }, 400);
+        }
+      }
+    }
+
     // Take the lock (fails if someone else changed the doc since we read it).
     const lock = await patchDoc(base, token, reqPath, { payoutLockAt: new Date() }, { updateTime: reqDoc.updateTime });
     if (isConflict(lock)) return jsonRes({ error: 'This payout is already being sent — wait a moment and refresh.' }, 409);

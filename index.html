@@ -870,7 +870,9 @@ html.play-mode [data-money]{display:none !important;}
   .auth-card .auth-field input::placeholder{color:var(--muted);opacity:.75;-webkit-text-fill-color:var(--muted);}
   .auth-eye{background:none;border:none;color:var(--muted);cursor:pointer;padding:6px;margin-right:-6px;display:inline-flex;border-radius:8px;}
   .auth-eye:hover{color:var(--text);}
-  .auth-row{display:flex;justify-content:flex-end;margin:10px 0 18px;}
+  .auth-row{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:10px 0 18px;}
+  .auth-remember{display:flex;align-items:center;gap:8px;font-size:14px;color:inherit;cursor:pointer;user-select:none;}
+  .auth-remember input{width:16px;height:16px;margin:0;accent-color:#C8FF3D;}
   .auth-row a{font-size:13px;color:var(--cyan);text-decoration:none;font-weight:600;}
   .auth-row a:hover{text-decoration:underline;}
   .auth-card button.auth-submit{width:100%;height:52px;border-radius:12px;font-size:16px;font-weight:700;display:flex;align-items:center;justify-content:center;margin:0;color:#0B0F14;}
@@ -3224,7 +3226,7 @@ body.light-theme .card, body.light-theme .section-banner, body.light-theme .stat
               <input type="text" id="authGamertag" placeholder="e.g. TWENE_GIDEON" maxlength="24" autocomplete="username">
             </div>
           </div>
-          <div class="auth-row" id="authForgotRow"><a href="#" id="forgotPasswordLink">Forgot password?</a></div>
+          <div class="auth-row" id="authForgotRow"><label class="auth-remember"><input type="checkbox" id="authRemember" checked> Remember me</label><a href="#" id="forgotPasswordLink">Forgot password?</a></div>
           <button class="primary auth-submit" id="authSubmitBtn">Sign in</button>
           <div class="msg" id="authMsg"></div>
           <p class="auth-switch"><span id="authSwitchText">Don't have an account?</span> <a href="#" id="authToggleLink">Create one</a></p>
@@ -4271,6 +4273,14 @@ document.getElementById('authSubmitBtn').addEventListener('click', async ()=>{
   setAuthBusy(true, authMode==='signin' ? 'Logging you in…' : 'Creating your account…');
   try{
     if(authMode==='signin'){
+      // Remember me on: stay signed in after closing the browser (the default).
+      // Remember me off: signed out when the browser or app is closed.
+      const remember = document.getElementById('authRemember') ? document.getElementById('authRemember').checked : true;
+      try {
+        await auth.setPersistence(remember
+          ? firebase.auth.Auth.Persistence.LOCAL
+          : firebase.auth.Auth.Persistence.SESSION);
+      } catch(e) { console.log('Could not set sign-in persistence:', e); }
       await auth.signInWithEmailAndPassword(email, pass);
     } else {
       const tag = document.getElementById('authGamertag').value.trim();
@@ -7445,7 +7455,10 @@ async function loadReviewedMatches(){
     const tb = b.data.reviewedAt ? b.data.reviewedAt.toMillis() : 0;
     return tb - ta;
   });
-  const recent = docs.slice(0, 20);
+  // Hide reports the app cleared automatically because the player sent the same result twice.
+  // Those are not real admin decisions, so they don't belong in this list.
+  const realDocs = docs.filter(d => !d.data.autoRejectedDuplicateOf);
+  const recent = realDocs.slice(0, 20);
 
   loading.style.display='none';
   if(recent.length === 0){ empty.style.display='block'; return; }
