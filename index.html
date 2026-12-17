@@ -4285,7 +4285,7 @@ document.getElementById('authSubmitBtn').addEventListener('click', async ()=>{
     } else {
       const tag = document.getElementById('authGamertag').value.trim();
       const tagLower = tag.toLowerCase();
-      const dupSnap = await db.collection('users').where('gamertagLower','==', tagLower).limit(1).get();
+      const dupSnap = await db.collection('publicProfiles').where('gamertagLower','==', tagLower).limit(1).get();
       if(!dupSnap.empty){
         msg.classList.add('show','error'); msg.textContent='That gamertag is already taken — choose another.'; return;
       }
@@ -4879,7 +4879,7 @@ document.getElementById('reportForm').addEventListener('submit', async (e)=>{
       opponentVal = amChallenger ? cData.opponentGamertag : cData.challengerGamertag;
       opponentConfirmed = 'pending';
     } else if(opponentVal){
-      const oppSnap = await db.collection('users').where('gamertag','==',opponentVal).limit(1).get();
+      const oppSnap = await db.collection('publicProfiles').where('gamertag','==',opponentVal).limit(1).get();
       if(!oppSnap.empty){
         opponentUserId = oppSnap.docs[0].id;
         opponentConfirmed = (opponentUserId === currentUser.uid) ? 'unregistered' : 'pending'; // can't confirm your own match
@@ -5069,7 +5069,7 @@ async function checkGamertagAvailability(val){
 
   setGamertagAvailability('<span style="color:var(--muted);">Checking availability…</span>');
   try{
-    const snap = await db.collection('users')
+    const snap = await db.collection('publicProfiles')
       .where('gamertagLower','==', trimmed.toLowerCase())
       .limit(1).get();
     if(myToken !== gamertagCheckToken) return; // a newer keystroke already superseded this check
@@ -5416,7 +5416,7 @@ document.getElementById('saveGamertagBtn').addEventListener('click', async ()=>{
   // Re-check right before saving (not just trusting the live indicator above) — closes the
   // gap where two people could type the same free gamertag at nearly the same moment.
   if(valLower !== myCurrentGamertag.toLowerCase()){
-    const dupSnap = await db.collection('users').where('gamertagLower','==', valLower).limit(1).get();
+    const dupSnap = await db.collection('publicProfiles').where('gamertagLower','==', valLower).limit(1).get();
     if(!dupSnap.empty && dupSnap.docs[0].id !== currentUser.uid){
       msg.classList.add('show','error'); msg.textContent = 'That gamertag is already taken — please choose another one.';
       setGamertagAvailability('<span style="color:var(--danger);">✗ That gamertag is already taken.</span>');
@@ -9388,7 +9388,7 @@ function syncPublicProfile(uid, data){
   try{
     if(!uid || !data) return;
     const pub = {};
-    ['gamertag','gamertagLower','photoURL'].forEach(k=>{ if(data[k] !== undefined) pub[k] = data[k]; });
+    ['gamertag','gamertagLower','photoURL','idVerified'].forEach(k=>{ if(data[k] !== undefined) pub[k] = data[k]; });
     if(!Object.keys(pub).length) return;
     pub.updatedAt = firebase.firestore.FieldValue.serverTimestamp();
     db.collection('publicProfiles').doc(uid).set(pub, {merge:true})
@@ -10576,14 +10576,14 @@ document.getElementById('sendChallengeBtn').addEventListener('click', async ()=>
       return;
     }
 
-    const oppSnap = await db.collection('users').where('gamertag','==',opponentTag).limit(1).get();
+    const oppSnap = await db.collection('publicProfiles').where('gamertag','==',opponentTag).limit(1).get();
     if(oppSnap.empty){
       msg.classList.add('show','error'); msg.textContent = 'No registered player found with that exact gamertag.';
       btn.disabled = false; btn.textContent = 'Send challenge & pay my stake';
       return;
     }
     const opponentId = oppSnap.docs[0].id;
-    const opponentData = oppSnap.docs[0].data();
+    const opponentData = oppSnap.docs[0].data(); // public copy includes idVerified
 
     if(threshold && stake >= threshold && !opponentData.idVerified){
       msg.classList.add('show','error');
@@ -13247,6 +13247,7 @@ async function approveVerification(requestId, uid){
     await db.collection('users').doc(uid).set({
       idVerified: true, idVerifiedAt: firebase.firestore.FieldValue.serverTimestamp()
     }, {merge:true});
+    syncPublicProfile(uid, { idVerified: true });
     notifyPlayer(uid, { type: 'verification_approved', title: 'You\'re verified ✓', body: 'You can now join and report high-stake challenges and tournaments.', url: '/#profile' });
     loadVerificationAdminQueue();
   }catch(err){
