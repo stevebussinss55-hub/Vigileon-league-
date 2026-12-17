@@ -5288,7 +5288,7 @@ document.getElementById('verifySubmitBtn').addEventListener('click', async ()=>{
   btn.disabled = true; btn.textContent = 'Submitting…';
   try{
     const userDoc = await db.collection('users').doc(currentUser.uid).get();
-    const gamertag = (userDoc.exists && userDoc.data().gamertag) || currentUser.email;
+    const gamertag = (userDoc.exists && userDoc.data().gamertag) || '';
 
     await db.collection('verificationRequests').add({
       uid: currentUser.uid, userEmail: currentUser.email, gamertag,
@@ -5507,7 +5507,7 @@ async function loadConfirmations(){
     card.className = 'card';
     card.innerHTML = `
       <div style="font-size:14px;margin-bottom:10px;display:flex;align-items:center;flex-wrap:wrap;">
-        ${avatarHtml(m.userEmail)}<b>${escapeHtml(m.userEmail)}</b>&nbsp;says they <b>&nbsp;${theirClaim}</b> in
+        ${avatarHtml(cleanGamertag(m.gamertag) || 'Player')}<b>${escapeHtml(cleanGamertag(m.gamertag) || 'Unnamed player')}</b>&nbsp;says they <b>&nbsp;${theirClaim}</b> in
         <span class="game-tag ${gameTagClass(m.game)}" style="margin-left:4px;">${m.game}</span>
         ${m.scoreline ? ' (' + escapeHtml(m.scoreline) + ')' : ''}
       </div>
@@ -5548,7 +5548,7 @@ async function loadActiveDashboard(){
       items.push({
         sort: 1,
         title: 'Confirm a reported result',
-        sub: (m.userEmail || 'Opponent') + ' · ' + (m.game || 'Match'),
+        sub: (cleanGamertag(m.gamertag) || 'Opponent') + ' · ' + (m.game || 'Match'),
         action: ()=> showView('confirm')
       });
     });
@@ -6777,7 +6777,7 @@ document.getElementById('wdSubmitBtn').addEventListener('click', async ()=>{
     }
 
     const userDoc = await db.collection('users').doc(currentUser.uid).get();
-    const gamertag = (userDoc.exists && userDoc.data().gamertag) || currentUser.email;
+    const gamertag = (userDoc.exists && userDoc.data().gamertag) || '';
 
     // If the tournament has structured 1st/2nd/3rd place amounts configured, work out this
     // player's rank right now and attach the exact payout amount to the request — this is
@@ -8362,7 +8362,7 @@ async function submitCreateClan(){
     const dupSnap = await db.collection('clans').where('tag','==',tag).limit(1).get();
     if(!dupSnap.empty){ msg.classList.add('show','error'); msg.textContent='That tag is already taken.'; btn.disabled=false; return; }
     const userDoc = await db.collection('users').doc(currentUser.uid).get();
-    const gamertag = (userDoc.exists && userDoc.data().gamertag) || currentUser.email;
+    const gamertag = (userDoc.exists && userDoc.data().gamertag) || '';
 
     // Field names here (leaderId etc.) match firestore.rules exactly — see clans/clanMembers.
     const clanRef = await db.collection('clans').add({
@@ -8575,7 +8575,7 @@ async function joinClan(clanId){
   if(!currentUser) return;
   if(myClanCache){ alert('Leave your current clan first.'); return; }
   const userDoc = await db.collection('users').doc(currentUser.uid).get();
-  const gamertag = (userDoc.exists && userDoc.data().gamertag) || currentUser.email;
+  const gamertag = (userDoc.exists && userDoc.data().gamertag) || '';
   const clanDoc = await db.collection('clans').doc(clanId).get();
   if(!clanDoc.exists){ alert('This clan no longer exists.'); return; }
   // Only writes our own clanMembers doc — matches "create: userId == request.auth.uid".
@@ -8722,7 +8722,7 @@ async function submitStream(){
   btn.disabled = true;
   try{
     const userDoc = await db.collection('users').doc(currentUser.uid).get();
-    const gamertag = (userDoc.exists && userDoc.data().gamertag) || currentUser.email;
+    const gamertag = (userDoc.exists && userDoc.data().gamertag) || '';
     const data = {
       userId: currentUser.uid, gamertag, platform, channel, title,
       updatedAt: firebase.firestore.FieldValue.serverTimestamp()
@@ -8976,7 +8976,7 @@ async function shareImageOrFallback(blob, shareText, filename){
 async function shareBadgeCard(badgeId){
   const badge = BADGE_CATALOG.find(b=> b.id === badgeId);
   if(!badge || !currentUser) return;
-  const gamertag = document.getElementById('gamertagInput').value || currentUser.email;
+  const gamertag = document.getElementById('gamertagInput').value || '';
   const siteUrl = window.location.origin + window.location.pathname;
   const blob = await renderBadgeCardBlob(gamertag, badge);
   const text = `${badge.icon} I just unlocked "${badge.name}" on Vigileon League!\n\nJoin the league: ${siteUrl}`;
@@ -9186,7 +9186,7 @@ function showWinCelebration(opts){
 /* ---------------- WHATSAPP SHARE ---------------- */
 async function shareMatchWin(game, opponent, scoreline){
   const siteUrl = window.location.origin + window.location.pathname;
-  const myTag = document.getElementById('gamertagInput').value || (currentUser ? currentUser.email : 'A player');
+  const myTag = document.getElementById('gamertagInput').value || myGamertagCache || 'A player';
   let text = `🏆 I just won on Vigileon League!\n${myTag} beat ${opponent} in ${game}`;
   if(scoreline) text += ` (${scoreline})`;
   text += `\n\nJoin the league: ${siteUrl}`;
@@ -9393,6 +9393,9 @@ function publicStatFields(obj){
   ['wins','losses','score','gameStats','currentStreak','bestStreak'].forEach(k=>{ if(obj[k] !== undefined) o[k] = obj[k]; });
   return o;
 }
+
+// Old records may hold an email in the gamertag field. Never show that to other players.
+function cleanGamertag(g){ return (g && !String(g).includes('@')) ? g : ''; }
 
 function syncPublicProfile(uid, data){
   try{
@@ -9745,7 +9748,7 @@ async function generateBracket(tournamentId, opts){
   let players = [];
   entriesSnap.forEach(doc=>{
     const e = doc.data();
-    players.push({uid: e.userId, name: e.gamertag || 'Unnamed player'});
+    players.push({uid: e.userId, name: cleanGamertag(e.gamertag) || 'Unnamed player'});
   });
 
   const size = players.length;
@@ -10158,7 +10161,7 @@ async function confirmTournamentEntry(tournamentId, reference, feeGHS, isTestEnt
   let entrySaved = false;
   try{
     const userDoc = await db.collection('users').doc(currentUser.uid).get();
-    const gamertag = (userDoc.exists && userDoc.data().gamertag) || currentUser.email;
+    const gamertag = (userDoc.exists && userDoc.data().gamertag) || '';
     const entryRef = db.collection('tournamentEntries').doc(tournamentId + '_' + currentUser.uid);
     // This SDK version has no entryRef.create(), so the write is done in a transaction that
     // refuses to overwrite an existing entry (same guarantee as create()).
@@ -10240,7 +10243,7 @@ async function getTournamentStandingsRows(tournamentId){
   // so a player only ever appears on a tournament's leaderboard if they actually joined it.
   entriesSnap.forEach(doc=>{
     const d = doc.data();
-    stats[d.userId] = {uid: d.userId, gamertag: d.gamertag || 'Unnamed player', wins:0, losses:0};
+    stats[d.userId] = {uid: d.userId, gamertag: cleanGamertag(d.gamertag) || 'Unnamed player', wins:0, losses:0};
   });
   matchesSnap.forEach(doc=>{
     const m = doc.data();
@@ -10471,7 +10474,7 @@ async function submitPrediction(tournamentId){
 
   try{
     const userDoc = await db.collection('users').doc(currentUser.uid).get();
-    const gamertag = (userDoc.exists && userDoc.data().gamertag) || currentUser.email;
+    const gamertag = (userDoc.exists && userDoc.data().gamertag) || '';
 
     // Predictions can only ever be self-created or self-deleted per the security rules
     // (never updated), so "changing" a pick means deleting the old doc and creating a new
@@ -10578,7 +10581,7 @@ document.getElementById('sendChallengeBtn').addEventListener('click', async ()=>
 
   try{
     const myDoc = await db.collection('users').doc(currentUser.uid).get();
-    const myGamertag = (myDoc.exists && myDoc.data().gamertag) || currentUser.email;
+    const myGamertag = (myDoc.exists && myDoc.data().gamertag) || '';
 
     if(opponentTag.toLowerCase() === (myGamertag||'').toLowerCase()){
       msg.classList.add('show','error'); msg.textContent = "You can't challenge yourself.";
@@ -11207,7 +11210,7 @@ async function getMyGamertag(){
   if(myGamertagCache) return myGamertagCache;
   if(!currentUser) return '';
   const doc = await db.collection('users').doc(currentUser.uid).get();
-  myGamertagCache = (doc.exists && doc.data().gamertag) || currentUser.email;
+  myGamertagCache = (doc.exists && doc.data().gamertag) || '';
   return myGamertagCache;
 }
 
