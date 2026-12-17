@@ -4595,6 +4595,12 @@ if(isConfigured){
       window.currentUser = currentUser; // exposed for the Vigileon AI <script type="module"> block
 
       isAdmin = user ? await checkIsAdmin(user.email) : false;
+      // Every visit while signed in refreshes the public copy (name and photo), so existing players get one.
+      if(user){
+        db.collection('users').doc(user.uid).get()
+          .then(d=>{ if(d.exists) syncPublicProfile(user.uid, d.data()); })
+          .catch(err=> console.log('publicProfiles refresh (non-blocking):', err));
+      }
       window.isAdmin = isAdmin; // exposed for the Vigileon AI <script type="module"> block
       // If admin access is lost (signed out, or an admin account was removed) while someone
       // is actively sitting on the Admin page, don't just clear the data underneath them —
