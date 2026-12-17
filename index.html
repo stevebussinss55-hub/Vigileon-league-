@@ -8274,7 +8274,7 @@ async function loadActivityFeed(){
   }));
 
   recent.forEach(m=>{
-    const name = gamertagMap[m.userId] || m.userEmail;
+    const name = gamertagMap[m.userId] || 'Unnamed player';
     const verb = m.result === 'win' ? 'beat' : 'lost to';
     const time = m.reviewedAt ? timeAgo(m.reviewedAt.toMillis()) : '';
     feed.innerHTML += `<div class="activity-row">
@@ -9745,7 +9745,7 @@ async function generateBracket(tournamentId, opts){
   let players = [];
   entriesSnap.forEach(doc=>{
     const e = doc.data();
-    players.push({uid: e.userId, name: e.gamertag || e.userEmail});
+    players.push({uid: e.userId, name: e.gamertag || 'Unnamed player'});
   });
 
   const size = players.length;
@@ -10240,7 +10240,7 @@ async function getTournamentStandingsRows(tournamentId){
   // so a player only ever appears on a tournament's leaderboard if they actually joined it.
   entriesSnap.forEach(doc=>{
     const d = doc.data();
-    stats[d.userId] = {uid: d.userId, gamertag: d.gamertag || d.userEmail, wins:0, losses:0};
+    stats[d.userId] = {uid: d.userId, gamertag: d.gamertag || 'Unnamed player', wins:0, losses:0};
   });
   matchesSnap.forEach(doc=>{
     const m = doc.data();
