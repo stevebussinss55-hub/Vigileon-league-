@@ -7508,6 +7508,7 @@ async function revertMatch(matchId, userId, result, previousStatus){
         gs[gameKey] = g;
 
         t.set(userRef, {wins, losses, score, gameStats: gs}, {merge:true});
+        t.set(db.collection('publicProfiles').doc(userId), publicStatFields({wins, losses, score, gameStats: gs}), {merge:true});
       });
     }catch(err){
       alert('Could not adjust that player\'s stats back down. The match will still be reverted to pending, but you may want to double check the leaderboard. Details: ' + (err && err.message ? err.message : err));
@@ -7673,6 +7674,7 @@ async function reviewMatch(matchId, decision, userId, result){
         if(isTournamentMatch) updates.firstTournamentMatchDone = true;
         if(referrerUidToReward){ updates.referralBonusGiven = true; updates.referralBonusPoints = referralBonusPoints; }
         t.set(userRef, updates, {merge:true});
+        t.set(db.collection('publicProfiles').doc(userId), publicStatFields(updates), {merge:true});
       });
 
       // Reward the referrer too, in a separate transaction since it's a different document
@@ -7685,6 +7687,7 @@ async function reviewMatch(matchId, decision, userId, result){
             const rBonusPoints = (rData.referralBonusPoints||0) + REFERRAL_BONUS_POINTS;
             const rScore = (rData.wins||0)*3 + rBonusPoints;
             t.set(referrerRef, {referralBonusPoints: rBonusPoints, score: rScore}, {merge:true});
+            t.set(db.collection('publicProfiles').doc(referrerUidToReward), publicStatFields({score: rScore}), {merge:true});
           });
         }catch(refErr){
           console.log('Could not award referrer bonus (non-blocking):', refErr);
@@ -7785,19 +7788,19 @@ async function loadLeaderboard(){
   empty.style.display = 'none';
   loading.style.display = 'block';
 
-  const snap = await db.collection('users').limit(200).get();
+  const snap = await db.collection('publicProfiles').limit(200).get();
   let players = [];
   snap.forEach(doc=>{
     const d = doc.data();
     if(currentGameFilter === 'all'){
       if((d.wins||0) + (d.losses||0) > 0){
-        players.push({uid:doc.id, gamertag:d.gamertag, email:d.email, wins:d.wins||0, losses:d.losses||0, score:d.score||0, currentStreak:d.currentStreak||0, bestStreak:d.bestStreak||0, photoURL:d.photoURL||null});
+        players.push({uid:doc.id, gamertag:d.gamertag, wins:d.wins||0, losses:d.losses||0, score:d.score||0, currentStreak:d.currentStreak||0, bestStreak:d.bestStreak||0, photoURL:d.photoURL||null});
       }
     } else {
       const key = GAME_KEY[currentGameFilter];
       const g = (d.gameStats && d.gameStats[key]) || null;
       if(g && (g.wins + g.losses) > 0){
-        players.push({uid:doc.id, gamertag:d.gamertag, email:d.email, wins:g.wins, losses:g.losses, score:g.score, currentStreak:d.currentStreak||0, bestStreak:d.bestStreak||0, photoURL:d.photoURL||null});
+        players.push({uid:doc.id, gamertag:d.gamertag, wins:g.wins, losses:g.losses, score:g.score, currentStreak:d.currentStreak||0, bestStreak:d.bestStreak||0, photoURL:d.photoURL||null});
       }
     }
   });
@@ -8451,7 +8454,7 @@ async function loadClansList(){
   const allUids = [...new Set(memberSnaps.docs.map(d=> d.data().userId))];
   const userStats = {};
   await Promise.all(allUids.map(async uid=>{
-    const ud = await db.collection('users').doc(uid).get();
+    const ud = await db.collection('publicProfiles').doc(uid).get();
     userStats[uid] = ud.exists ? ud.data() : {};
   }));
   clans.forEach(c=>{
@@ -8513,7 +8516,7 @@ async function openClanProfile(clanId){
 
   const userStats = {};
   await Promise.all(members.map(async m=>{
-    const ud = await db.collection('users').doc(m.userId).get();
+    const ud = await db.collection('publicProfiles').doc(m.userId).get();
     userStats[m.userId] = ud.exists ? ud.data() : {};
   }));
   let wins=0, losses=0, score=0;
@@ -9384,11 +9387,18 @@ async function shouldSendPush(uid, type){
 
 // Keeps the public copy of a player's name and photo (publicProfiles) in step with their profile.
 // Only the three public fields are copied. Non-blocking: a failure here never stops the main save.
+// The stat fields shown publicly (leaderboard, clans). Used inside transactions as well.
+function publicStatFields(obj){
+  const o = {};
+  ['wins','losses','score','gameStats','currentStreak','bestStreak'].forEach(k=>{ if(obj[k] !== undefined) o[k] = obj[k]; });
+  return o;
+}
+
 function syncPublicProfile(uid, data){
   try{
     if(!uid || !data) return;
     const pub = {};
-    ['gamertag','gamertagLower','photoURL','idVerified'].forEach(k=>{ if(data[k] !== undefined) pub[k] = data[k]; });
+    ['gamertag','gamertagLower','photoURL','idVerified','wins','losses','score','gameStats','currentStreak','bestStreak'].forEach(k=>{ if(data[k] !== undefined) pub[k] = data[k]; });
     if(!Object.keys(pub).length) return;
     pub.updatedAt = firebase.firestore.FieldValue.serverTimestamp();
     db.collection('publicProfiles').doc(uid).set(pub, {merge:true})
