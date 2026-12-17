@@ -7818,7 +7818,7 @@ async function loadLeaderboard(){
   podium.innerHTML = players.slice(0,3).map((p,i)=>`
     <div class="podium-card ${i===0?'rank1':''}">
       <div class="p-rank">#${i+1}</div>
-      <div class="p-name" style="cursor:pointer;display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:4px;" onclick="openPlayerProfile('${p.uid}')">${avatarHtml(p.gamertag || p.email, false, p.photoURL)}${escapeHtml(p.gamertag || p.email)} ${streakBadges(p)}</div>
+      <div class="p-name" style="cursor:pointer;display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:4px;" onclick="openPlayerProfile('${p.uid}')">${avatarHtml(p.gamertag || 'Unnamed player', false, p.photoURL)}${escapeHtml(p.gamertag || p.email)} ${streakBadges(p)}</div>
       <div class="p-score"><b>${p.score}</b> pts · ${p.wins}W-${p.losses}L</div>
     </div>`).join('');
 
@@ -7830,7 +7830,7 @@ function renderLeaderboardRows(){
   const empty = document.getElementById('leaderboardEmpty');
   const q = playerSearchQuery.trim().toLowerCase();
   const filtered = q
-    ? lastLoadedPlayers.filter(p=> (p.gamertag || p.email || '').toLowerCase().includes(q))
+    ? lastLoadedPlayers.filter(p=> (p.gamertag || '').toLowerCase().includes(q))
     : lastLoadedPlayers;
 
   body.innerHTML = '';
@@ -7846,7 +7846,7 @@ function renderLeaderboardRows(){
     const rank = lastLoadedPlayers.indexOf(p) + 1;
     const total = p.wins + p.losses;
     const pct = total > 0 ? Math.round((p.wins/total)*100) : 0;
-    const displayName = p.gamertag || p.email;
+    const displayName = p.gamertag || 'Unnamed player';
     const canMessage = q && currentUser && currentUser.uid !== p.uid;
     body.innerHTML += `<tr>
       <td class="rank-cell">#${rank}</td>
@@ -7896,12 +7896,12 @@ async function searchUnrankedPlayer(query){
   snap.forEach(doc=>{
     if(found) return;
     const d = doc.data();
-    const name = (d.gamertag || d.email || '').toLowerCase();
+    const name = (d.gamertag || '').toLowerCase();
     if(name.includes(query.toLowerCase())) found = {uid: doc.id, ...d};
   });
 
   if(found){
-    const displayName = found.gamertag || found.email;
+    const displayName = found.gamertag || 'Unnamed player';
     container.innerHTML = `<div class="card" style="display:flex;align-items:center;gap:10px;">
       <div style="flex:1;display:flex;align-items:center;gap:10px;cursor:pointer;" onclick="openPlayerProfile('${found.uid}')">
         ${avatarHtml(displayName)}
@@ -8145,7 +8145,7 @@ async function openPlayerProfile(uid){
     return;
   }
   const d = userDoc.data();
-  const name = d.gamertag || d.email || 'Player';
+  const name = d.gamertag || 'Player';
   const total = (d.wins||0) + (d.losses||0);
   const pct = total > 0 ? Math.round(((d.wins||0)/total)*100) : 0;
 
@@ -10615,7 +10615,7 @@ document.getElementById('sendChallengeBtn').addEventListener('click', async ()=>
       btn.textContent = 'Creating test challenge…';
       await createChallengeDoc({
         game: game, opponentId: opponentId,
-        opponentGamertag: opponentData.gamertag || opponentData.email,
+        opponentGamertag: opponentData.gamertag || 'Unnamed player',
         opponentEmail: opponentData.email,
         myGamertag: myGamertag, stake: stake,
         reference: 'ADMIN_TEST_NO_PAYMENT', isTestChallenge: true
@@ -10639,7 +10639,7 @@ document.getElementById('sendChallengeBtn').addEventListener('click', async ()=>
         walletCharged = true;
         await createChallengeDoc({
           game: game, opponentId: opponentId,
-          opponentGamertag: opponentData.gamertag || opponentData.email,
+          opponentGamertag: opponentData.gamertag || 'Unnamed player',
           opponentEmail: opponentData.email,
           myGamertag: myGamertag, stake: stake, reference: 'WALLET-' + Date.now()
         });
@@ -10675,7 +10675,7 @@ document.getElementById('sendChallengeBtn').addEventListener('click', async ()=>
       callback: function(response){
         createChallengeDoc({
           game: game, opponentId: opponentId,
-          opponentGamertag: opponentData.gamertag || opponentData.email,
+          opponentGamertag: opponentData.gamertag || 'Unnamed player',
           opponentEmail: opponentData.email,
           myGamertag: myGamertag, stake: stake, reference: response.reference
         });
@@ -11852,7 +11852,7 @@ async function openTournamentLobbyChat(tournamentId, tournamentName){
       await Promise.all(unknownUids.map(async uid=>{
         try{
           const uDoc = await db.collection('users').doc(uid).get();
-          lobbyChatGamertagCache[uid] = (uDoc.exists && (uDoc.data().gamertag || uDoc.data().email)) || 'Player';
+          lobbyChatGamertagCache[uid] = (uDoc.exists && uDoc.data().gamertag) || 'Player';
         }catch(e){ lobbyChatGamertagCache[uid] = 'Player'; }
       }));
 
