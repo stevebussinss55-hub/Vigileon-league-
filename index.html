@@ -4301,6 +4301,7 @@ document.getElementById('authSubmitBtn').addEventListener('click', async ()=>{
         newUserDoc.referralBonusGiven = false;
       }
       await db.collection('users').doc(cred.user.uid).set(newUserDoc);
+      syncPublicProfile(cred.user.uid, newUserDoc);
       clearPendingReferrer();
       if(referrerUid) triggerReferralProcessing();
     }
@@ -4402,6 +4403,10 @@ async function saveSocialSignInProfile(cred){
     }
   }
   await db.collection('users').doc(user.uid).set(profile, {merge:true});
+  // Copy the saved profile (not just this sign-in's fields) so existing players get their public copy.
+  db.collection('users').doc(user.uid).get()
+    .then(d=>{ if(d.exists) syncPublicProfile(user.uid, d.data()); })
+    .catch(err=> console.log('publicProfiles backfill (non-blocking):', err));
   // Private copy of the email (step 1 of moving private fields out of the public users record).
   // Non-blocking: a failure here must never stop sign-in.
   db.collection('privateUsers').doc(user.uid).set({
@@ -5152,6 +5157,7 @@ async function uploadAvatarPhoto(file){
     if(url.length > 300000) throw new Error('That photo is still too large. Try a smaller picture.');
 
     await db.collection('users').doc(currentUser.uid).set({ photoURL: url }, {merge:true});
+    syncPublicProfile(currentUser.uid, { photoURL: url });
 
     document.getElementById('photoURLInput').value = url;
     updateAvatarPreview();
@@ -5329,6 +5335,7 @@ document.getElementById('saveProfileCustomizationBtn').addEventListener('click',
       photoURL: photoURL || firebase.firestore.FieldValue.delete(),
       bio: bio || firebase.firestore.FieldValue.delete()
     }, {merge:true});
+    syncPublicProfile(currentUser.uid, { photoURL: photoURL || null });
     msg.classList.add('show','ok'); msg.textContent = 'Saved.';
     loadLeaderboard();
     checkAndAwardBadges();
@@ -5417,6 +5424,7 @@ document.getElementById('saveGamertagBtn').addEventListener('click', async ()=>{
     gamertagLower: valLower,
     gamertagUpdatedAt: firebase.firestore.FieldValue.serverTimestamp()
   }, {merge:true});
+  syncPublicProfile(currentUser.uid, { gamertag: val, gamertagLower: valLower });
   msg.classList.add('show','ok'); msg.textContent = 'Saved.';
   btn.disabled = false;
   loadGamertag();
@@ -9366,6 +9374,20 @@ async function shouldSendPush(uid, type){
   }catch(err){
     return true;
   }
+}
+
+// Keeps the public copy of a player's name and photo (publicProfiles) in step with their profile.
+// Only the three public fields are copied. Non-blocking: a failure here never stops the main save.
+function syncPublicProfile(uid, data){
+  try{
+    if(!uid || !data) return;
+    const pub = {};
+    ['gamertag','gamertagLower','photoURL'].forEach(k=>{ if(data[k] !== undefined) pub[k] = data[k]; });
+    if(!Object.keys(pub).length) return;
+    pub.updatedAt = firebase.firestore.FieldValue.serverTimestamp();
+    db.collection('publicProfiles').doc(uid).set(pub, {merge:true})
+      .catch(err=> console.log('publicProfiles sync (non-blocking):', err));
+  }catch(err){ console.log('publicProfiles sync (non-blocking):', err); }
 }
 
 async function notifyPlayer(uid, {type, title, body, url}){
