@@ -1226,7 +1226,7 @@ body.light-theme .card, body.light-theme .section-banner, body.light-theme .stat
 <script>
   (function(){
     var SPLASH_MIN_MS = 2500; // brief branded splash — long enough to read, not blocking
-    var CLIPS = ['/intro-v7-1.mp4', '/intro-v7-2.mp4', '/intro-v7-3.mp4'];
+    var CLIPS = ['/intro-v7-1.mp4', '/intro-v8-2.mp4', '/intro-v7-3.mp4', '/intro-v8-4.mp4'];
     var FADE_S = 3;           // the next clip fades in over the last 3 seconds of the current one
     var shownAt = Date.now();
     var loaded = false, introDone = true, safetyTimer = null;
@@ -1276,7 +1276,7 @@ body.light-theme .card, body.light-theme .section-banner, body.light-theme .stat
         });
       });
 
-      safetyTimer = setTimeout(finishIntro, 100000); // the whole intro never runs longer than this
+      safetyTimer = setTimeout(finishIntro, 130000); // the whole intro never runs longer than this (four clips, about 95s with fades)
       vids[0].classList.add('on');
       play(vids[0]);
     }
