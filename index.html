@@ -2301,6 +2301,14 @@ body.light-theme .card, body.light-theme .section-banner, body.light-theme .stat
       </div>
     </div>
 
+    <div class="card" id="walletNotice" style="margin-bottom:14px;">
+      <div style="font-weight:700;font-size:15px;margin-bottom:6px;">Your balance is safe</div>
+      <p style="color:var(--muted);font-size:13.5px;line-height:1.55;margin:0;">
+        Use your balance for tournament entries and 1v1 stakes. Cashing out to Mobile Money is coming soon.
+        If you need your money back before then, email <b>support@vigileongh.com</b> and we will help you.
+      </p>
+    </div>
+
     <div class="card" id="walletLoggedOut" style="display:none;">
       <p style="color:var(--muted);font-size:14px;">Sign in to use your wallet.</p>
     </div>
@@ -2549,7 +2557,7 @@ body.light-theme .card, body.light-theme .section-banner, body.light-theme .stat
       <div style="font-weight:700;font-size:15px;margin-bottom:6px;">Delete account</div>
       <div style="font-size:13px;color:var(--muted);line-height:1.5;">
         This removes your profile and sign-in. Match and payment records are kept where the law or a dispute requires it.
-        You must withdraw any wallet balance and finish any active challenges first.
+        If you have a wallet balance, contact support at support@vigileongh.com first, so we can return it to you. Finish any active challenges before you delete.
       </div>
       <div id="deleteAccountMsg" style="display:none;margin-top:10px;font-size:13px;"></div>
       <button class="ghost" id="deleteAccountBtn" style="margin-top:12px;border-color:var(--danger);color:var(--danger);" onclick="deleteMyAccount()">Delete my account</button>
@@ -14081,7 +14089,7 @@ async function deleteMyAccount(){
     const u = userSnap.exists ? userSnap.data() : {};
     if((u.walletBalance || 0) > 0){
       btn.disabled = false;
-      show('You still have GHS ' + Number(u.walletBalance).toFixed(2) + ' in your wallet. Withdraw it first, then delete your account.', 'var(--danger)');
+      show('You still have GHS ' + Number(u.walletBalance).toFixed(2) + ' in your wallet. Please email support@vigileongh.com so we can return it to you before you delete your account. Your money is safe.', 'var(--danger)');
       return;
     }
     const active = await db.collection('challenges').where('status','==','active')
@@ -14923,6 +14931,9 @@ function vlPlayHTML(s, me, other, otherUid, opts){
             : '<button type="button" class="vl-sched-btn vl-primary" data-act="ready">I\'m ready</button>')
         + '</div>';
   html += '<div class="vl-sched-hint">' + escapeHtml(other) + (otherReady ? ' is ready.' : ' is not ready yet.') + '</div>';
+  if(!iAmReady && now >= start){
+    html += '<div class="vl-sched-hint"><b>You have not checked in yet.</b> Tap "I\'m ready" now so the match can go ahead.</div>';
+  }
 
   if(opts.forfeit){
     var claimAt = start + VL_CLAIM_WAIT_MS;
