@@ -1005,6 +1005,36 @@ async function hlRunDocs(base, token, collectionId, filters, limit = 300) {
   }));
 }
 
+// Push to every admin device (admins are listed in /admins; tokens live on each admin's user doc).
+async function pushToAdmins(sa, token, base, title, body, url) {
+  try {
+    const list = await gfetch(`${base}/admins?pageSize=100`, token);
+    if (!list.ok) return;
+    const emails = (list.data.documents || []).map(d => decodeURIComponent(d.name.split('/').pop())).slice(0, 30);
+    if (!emails.length) return;
+    const q = await gfetch(`${base}:runQuery`, token, {
+      method: 'POST',
+      body: JSON.stringify({ structuredQuery: { from: [{ collectionId: 'users' }], where: { fieldFilter: {
+        field: { fieldPath: 'email' }, op: 'IN', value: { arrayValue: { values: emails.map(e => ({ stringValue: e })) } }
+      } } } })
+    });
+    if (!q.ok) return;
+    const tokens = [];
+    for (const row of q.data) if (row.document) tokens.push(...tokensFromDoc(row.document));
+    const uniq = [...new Set(tokens.filter(Boolean))];
+    if (uniq.length) await pushToTokens(sa, token, uniq, title, body, url);
+  } catch (e) { console.error('admin highlight push failed (non-blocking):', e && e.message); }
+}
+
+// Push to one player's devices.
+async function pushToUser(sa, token, base, uid, title, body, url) {
+  try {
+    const u = await getDocObj(base, token, `users/${encodeURIComponent(uid)}`);
+    const tokens = ((u && u.data.pushTokens) || []).filter(Boolean);
+    if (tokens.length) await pushToTokens(sa, token, tokens, title, body, url);
+  } catch (e) { console.error('player highlight push failed (non-blocking):', e && e.message); }
+}
+
 async function handleHighlightUpload({ request, env }) {
   if (request.method !== 'POST') return jsonRes({ error: 'Method not allowed' }, 405);
   if (!env.FIREBASE_SERVICE_ACCOUNT_JSON || !env.HIGHLIGHTS) return jsonRes({ error: 'Highlights are not set up yet.' }, 500);
@@ -1047,7 +1077,7 @@ async function handleHighlightUpload({ request, env }) {
 
     // 2) One clip per match, and one upload per 24 hours.
     const mine = await hlRunDocs(base, token, 'highlights', [hlEq('uid', uid)]);
-    if (mine.some(h => h.data.matchId === matchId))
+    if (mine.some(h => h.data.matchId === matchId || (match.data.challengeId && h.data.challengeKey === match.data.challengeId)))
       return jsonRes({ error: 'You already sent a highlight for this match.' }, 409);
     const recent = mine.filter(h => new Date(h.data.createdAt || 0).getTime() > Date.now() - HL_DAY_MS);
     if (recent.length)
@@ -1060,6 +1090,7 @@ async function handleHighlightUpload({ request, env }) {
     const rec = await createDocWithId(base, token, 'highlights', id, {
       uid, gamertag: ud.gamertag || 'Player', game, title, matchId,
       challengeId: match.data.challengeId || null,
+      challengeKey: match.data.challengeId || null,
       r2Key: key, contentType: file.type, sizeBytes: file.size,
       status: 'pending', createdAt: new Date(), approvedAt: null
     });
@@ -1067,6 +1098,8 @@ async function handleHighlightUpload({ request, env }) {
       await env.HIGHLIGHTS.delete(key);
       throw new Error('Could not save the highlight: ' + JSON.stringify(rec.data).slice(0, 200));
     }
+    await pushToAdmins(sa, token, base, 'New highlight to review',
+      `${ud.gamertag || 'A player'} sent a ${game} clip: "${title}"`, '/#admin');
     return jsonRes({ ok: true, id, status: 'pending' });
   } catch (err) {
     console.error('highlight upload failed:', err && err.message);
@@ -1148,6 +1181,17 @@ async function handleHighlightReview({ request, env }) {
       await patchDoc(base, token, `highlights/${id}`, { status: 'removed', removedAt: new Date(), removedBy: email });
       await env.HIGHLIGHTS.delete(h.data.r2Key);
       await incrementField(sa, base, token, `users/${encodeURIComponent(h.data.uid)}`, 'highlightStrikes', 1);
+    }
+    const who = h.data.uid;
+    if (action === 'approve') {
+      await pushToUser(sa, token, base, who, 'Your highlight is live',
+        `Your ${h.data.game} clip "${h.data.title}" was approved and is now in the highlights feed.`, '/');
+    } else if (action === 'reject') {
+      await pushToUser(sa, token, base, who, 'Your highlight was not approved',
+        `Your ${h.data.game} clip "${h.data.title}" was not approved. No strike was added.`, '/#profile');
+    } else {
+      await pushToUser(sa, token, base, who, 'Your highlight was removed',
+        `Your ${h.data.game} clip "${h.data.title}" was removed because it broke the highlight rules. This counts as a strike.`, '/#profile');
     }
     return jsonRes({ ok: true, status: action === 'approve' ? 'approved' : action === 'reject' ? 'rejected' : 'removed' });
   } catch (err) {

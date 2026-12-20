@@ -1145,14 +1145,24 @@ body.light-theme .card, body.light-theme .section-banner, body.light-theme .stat
 .vl-toast.show{opacity:1;transform:none;}
 .vl-toast.vl-error{border-left-color:#FF6B6B;}
 .vl-toast.vl-success{border-left-color:#C8FF3D;}
-.vl-modal-wrap{position:fixed;inset:0;background:rgba(5,8,12,.6);display:flex;align-items:center;justify-content:center;padding:20px;z-index:100001;opacity:0;transition:opacity .2s ease;}
+.vl-modal-wrap{position:fixed;inset:0;background:rgba(3,6,10,.62);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:20px;z-index:100001;opacity:0;transition:opacity .2s ease;}
 .vl-modal-wrap.show{opacity:1;}
-.vl-modal{background:#121A24;color:#E8EEF5;border:1px solid #243041;border-radius:14px;padding:22px;max-width:380px;width:100%;box-shadow:0 18px 44px rgba(0,0,0,.45);font-family:'Inter',system-ui,sans-serif;}
-.vl-modal p{margin:0 0 18px;font-size:15px;line-height:1.5;}
-.vl-modal-actions{display:flex;gap:10px;justify-content:flex-end;}
-.vl-modal-actions button{font:600 14px/1 'Inter',system-ui,sans-serif;padding:11px 16px;border-radius:10px;cursor:pointer;border:1px solid #334155;background:transparent;color:#E8EEF5;}
+.vl-modal{background:#121A24;color:#E8EEF5;border:1px solid #243041;border-radius:18px;padding:24px 22px 20px;max-width:380px;width:100%;box-shadow:0 24px 60px rgba(0,0,0,.5);font-family:'Inter',system-ui,sans-serif;transform:translateY(8px) scale(.98);transition:transform .22s ease;}
+.vl-modal-wrap.show .vl-modal{transform:none;}
+.vl-modal-icon{width:44px;height:44px;border-radius:12px;display:flex;align-items:center;justify-content:center;background:rgba(200,255,61,.12);color:#C8FF3D;margin-bottom:14px;}
+.vl-modal.danger .vl-modal-icon{background:rgba(255,92,92,.12);color:#FF6B6B;}
+.vl-modal-title{font:700 17px/1.3 'Space Grotesk',Inter,system-ui,sans-serif;margin:0 0 6px;color:#F4F7FB;text-wrap:balance;}
+.vl-modal p{margin:0 0 18px;font-size:14.5px;line-height:1.55;color:#A9B5C4;overflow-wrap:anywhere;}
+.vl-modal-input{display:block;width:100%;box-sizing:border-box;font:500 15px/1.2 'Inter',system-ui,sans-serif;padding:12px 14px;border-radius:12px;border:1px solid #334155;background:#0B0F14;color:#E8EEF5;margin:-6px 0 18px;}
+.vl-modal-input:focus{outline:2px solid #34E6D8;outline-offset:1px;border-color:transparent;}
+.vl-modal-actions{display:flex;gap:10px;}
+.vl-modal-actions button{flex:1;font:600 14.5px/1 'Inter',system-ui,sans-serif;padding:12px 14px;border-radius:12px;cursor:pointer;border:1px solid #334155;background:transparent;color:#E8EEF5;transition:filter .15s ease,transform .1s ease;}
+.vl-modal-actions button:hover{filter:brightness(1.08);}
+.vl-modal-actions button:active{transform:scale(.98);}
 .vl-modal-actions .vl-btn-primary{background:#C8FF3D;border-color:#C8FF3D;color:#0B0F14;}
+.vl-modal-actions .vl-btn-danger{background:#FF5C5C;border-color:#FF5C5C;color:#fff;}
 .vl-modal-actions button:focus-visible{outline:2px solid #34E6D8;outline-offset:2px;}
+@media (max-width:420px){.vl-modal{padding:20px 18px 16px;}}
 </style>
 <style id="vl-admin-css">
 /* ---- Admin tabs ---- */
@@ -4488,7 +4498,7 @@ async function copyMyProfileLink(){
     await navigator.clipboard.writeText(url);
     alert('Profile link copied — share it anywhere.');
   }catch(e){
-    prompt('Copy your profile link:', url);
+    await vlPrompt('Copy this link and share it anywhere.', { title: 'Your profile link', value: url, readonly: true, okText: 'Done' });
   }
 }
 
@@ -4933,6 +4943,18 @@ document.getElementById('reportForm').addEventListener('submit', async (e)=>{
       }
     }
 
+    // One live result per challenge per player: a second report for the same challenge is blocked.
+    if(challengeIdVal){
+      const sameSnap = await db.collection('matches').where('userId','==',currentUser.uid).where('challengeId','==',challengeIdVal).limit(5).get();
+      const live = sameSnap.docs.some(d => d.data().status === 'pending' || d.data().status === 'confirmed');
+      if(live){
+        msg.classList.add('show','error');
+        msg.textContent = 'You have already sent a result for this challenge. Wait for the admin to review it.';
+        btn.disabled = false; btn.textContent = 'Submit for review';
+        return;
+      }
+    }
+
     // Block this exact screenshot file from being used in more than one submission —
     // previously this only flagged the match for the admin to notice, which meant a
     // resubmitted or reused screenshot could still create a second pending match and
@@ -5343,7 +5365,9 @@ document.getElementById('saveProfileCustomizationBtn').addEventListener('click',
   }
 
   const btn = document.getElementById('saveProfileCustomizationBtn');
+  const btnLabel = btn.textContent;
   btn.disabled = true;
+  btn.textContent = 'Saving…';
   try{
     await db.collection('users').doc(currentUser.uid).set({
       photoURL: photoURL || firebase.firestore.FieldValue.delete(),
@@ -5351,6 +5375,7 @@ document.getElementById('saveProfileCustomizationBtn').addEventListener('click',
     }, {merge:true});
     syncPublicProfile(currentUser.uid, { photoURL: photoURL || null });
     msg.classList.add('show','ok'); msg.textContent = 'Saved.';
+    btn.textContent = 'Saved ✓';
     loadLeaderboard();
     checkAndAwardBadges();
     refreshProfileHero();
@@ -5359,6 +5384,8 @@ document.getElementById('saveProfileCustomizationBtn').addEventListener('click',
     msg.classList.add('show','error'); msg.textContent = 'Could not save: ' + (err.message||err);
   }
   btn.disabled = false;
+  if (btn.textContent === 'Saving…') btn.textContent = btnLabel;
+  else setTimeout(function(){ btn.textContent = btnLabel; }, 1800);
 });
 
 async function loadGamertag(){
@@ -6934,7 +6961,7 @@ async function markWithdrawalPaid(id){
 async function payoutViaPaystack(collectionName, requestId, challengeId, buttonEl, knownAmountGHS){
   let manualAmountGHS = null;
   if(collectionName === 'withdrawalRequests' && !knownAmountGHS){
-    const typed = prompt('This tournament has no exact payout amount configured for this rank — enter the GHS amount to send this player:');
+    const typed = await vlPrompt('This tournament has no exact payout amount configured for this rank. Enter the GHS amount to send this player.', { title: 'Enter the payout amount', placeholder: 'e.g. 50.00', inputMode: 'decimal', okText: 'Use this amount' });
     if(typed === null) return; // cancelled
     manualAmountGHS = parseFloat(typed);
     if(!manualAmountGHS || manualAmountGHS <= 0){ alert('Enter a valid amount.'); return; }
@@ -6975,7 +7002,7 @@ async function payoutViaPaystack(collectionName, requestId, challengeId, buttonE
 document.getElementById('resetLeaderboardBtn').addEventListener('click', async ()=>{
   const msg = document.getElementById('resetLeaderboardMsg');
   msg.className = 'msg';
-  const typed = prompt('This will permanently delete every match report and reset every player\'s wins/losses/score to zero. Tournaments, entries, and payouts are NOT touched. This cannot be undone.\n\nType RESET to confirm:');
+  const typed = await vlPrompt('This will permanently delete every match report and reset every player\'s wins, losses and score to zero. Tournaments, entries and payouts are NOT touched. This cannot be undone. Type RESET to confirm.', { title: 'Reset the leaderboard?', placeholder: 'RESET', okText: 'Reset leaderboard', danger: true });
   if(typed !== 'RESET'){
     msg.classList.add('show','error');
     msg.textContent = 'Cancelled — nothing was changed.';
@@ -10571,6 +10598,15 @@ document.getElementById('sendChallengeBtn').addEventListener('click', async ()=>
   if(!opponentTag){ msg.classList.add('show','error'); msg.textContent = "Enter your opponent's gamertag."; return; }
   if(!stake || stake <= 0){ msg.classList.add('show','error'); msg.textContent = 'Enter a valid stake amount.'; return; }
 
+  // Only one open challenge per opponent and game at a time (stops accidental duplicates).
+  const mineSnap = await db.collection('challenges').where('challengerId','==',currentUser.uid).limit(100).get();
+  const openDupe = mineSnap.docs.find(d => {
+    const c = d.data();
+    return (c.status === 'awaiting_opponent_response' || c.status === 'active') && c.game === game &&
+      String(c.opponentGamertag || '').toLowerCase() === opponentTag.toLowerCase();
+  });
+  if(openDupe){ msg.classList.add('show','error'); msg.textContent = 'You already have an open ' + game + ' challenge with ' + opponentTag + '. Finish or cancel that one first.'; return; }
+
   const rgBlock = await checkResponsibleGamblingGate(stake);
   if(rgBlock){ msg.classList.add('show','error'); msg.textContent = rgBlock; return; }
 
@@ -12178,7 +12214,7 @@ async function blockUser(targetUid, targetName){
 
 async function unblockUser(targetUid){
   if(!currentUser) return;
-  if(!window.confirm('Unblock this player? They will be able to message you and send challenges again.')) return;
+  if(!(await vlConfirm('Unblock this player? They will be able to message you and send challenges again.', { okText: 'Unblock' }))) return;
   try{
     await db.collection('blocks').doc(currentUser.uid + '_' + targetUid).delete();
     loadBlockedPlayers();
@@ -13276,8 +13312,8 @@ async function approveVerification(requestId, uid){
   }
 }
 async function rejectVerification(requestId, uid){
-  if(!window.confirm('Reject this ID verification request?')) return;
-  const reason = prompt('Optional reason (shown to the player):') || '';
+  if(!(await vlConfirm('Reject this ID verification request?', { okText: 'Reject', danger: true }))) return;
+  const reason = (await vlPrompt('Optional reason (shown to the player):', { placeholder: 'e.g. The photo is blurry', okText: 'Reject request', danger: true })) || '';
   try{
     await db.collection('verificationRequests').doc(requestId).update({
       status: 'rejected', rejectionReason: reason, reviewedAt: firebase.firestore.FieldValue.serverTimestamp(), reviewedBy: currentUser.email
@@ -14080,7 +14116,7 @@ async function deleteMyAccount(){
   const btn = document.getElementById('deleteAccountBtn');
   const show = (t, color) => { msg.style.display='block'; msg.style.color = color || 'var(--muted)'; msg.textContent = t; };
   if(!currentUser){ show('Please sign in first.', 'var(--danger)'); return; }
-  const typed = prompt('This permanently deletes your Vigileon League account. Type DELETE to confirm.');
+  const typed = await vlPrompt('This permanently deletes your Vigileon League account. Type DELETE to confirm.', { title: 'Delete your account?', placeholder: 'DELETE', okText: 'Delete account', danger: true });
   if(typed !== 'DELETE'){ show('Account not deleted.'); return; }
   btn.disabled = true; show('Checking your account…');
   try{
@@ -14131,10 +14167,10 @@ async function deleteMyAccount(){
 </script>
 <script>
 /* CONFIRM BEFORE SIGN OUT: a stray tap should not sign the player out. */
-function confirmSignOut(){
-  if(window.confirm('Sign out of Vigileon League? Any unsaved changes on this page will be lost.')){
-    auth.signOut();
-  }
+async function confirmSignOut(){
+  var msg = 'Sign out of Vigileon League? Any unsaved changes on this page will be lost.';
+  var ok = (typeof vlConfirm === 'function') ? await vlConfirm(msg) : window.confirm(msg);
+  if(ok){ auth.signOut(); }
 }
 </script>
 <script>
@@ -14379,28 +14415,60 @@ else buildAllGamePickers();
   }
   window.alert = function(msg){ toast(msg, kindOf(msg)); };
 
-  /* ----- Confirm dialog (replaces confirm()) ----- */
-  window.vlConfirm = function(msg){
+  /* ----- Confirm and prompt cards (replace confirm() and prompt()) ----- */
+  var VL_ICON_OK = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M8 12.5l2.6 2.5L16 9.5"/></svg>';
+  var VL_ICON_WARN = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>';
+  var VL_DANGER_RX = /delete|remove|undo|cannot be undone|can.t be undone|reject|disband|leave |decline|cancel|block |lock yourself|reset|moves real money|permanently|refund|clears|rebuild|close this/i;
+  function vlModal(opts){
+    var msg = String(opts.message || 'Are you sure?');
+    var isPrompt = !!opts.prompt;
+    var danger = (opts.danger != null) ? !!opts.danger : VL_DANGER_RX.test(msg);
     return new Promise(function(resolve){
       var wrap = document.createElement('div');
       wrap.className = 'vl-modal-wrap';
-      wrap.innerHTML = '<div class="vl-modal" role="dialog" aria-modal="true"><p></p><div class="vl-modal-actions"><button type="button" class="vl-btn-ghost">Cancel</button><button type="button" class="vl-btn-primary">Confirm</button></div></div>';
-      wrap.querySelector('p').textContent = String(msg || 'Are you sure?');
-      document.body.appendChild(wrap);
-      requestAnimationFrame(function(){ wrap.classList.add('show'); });
-      var ok = wrap.querySelector('.vl-btn-primary');
+      wrap.innerHTML = '<div class="vl-modal' + (danger ? ' danger' : '') + '" role="dialog" aria-modal="true">' +
+        '<div class="vl-modal-icon">' + (danger ? VL_ICON_WARN : VL_ICON_OK) + '</div>' +
+        '<h2 class="vl-modal-title"></h2><p></p>' +
+        (isPrompt ? '<input class="vl-modal-input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false">' : '') +
+        '<div class="vl-modal-actions"><button type="button" class="vl-btn-ghost">Cancel</button><button type="button" class="' + (danger ? 'vl-btn-danger' : 'vl-btn-primary') + '"></button></div></div>';
+      wrap.querySelector('.vl-modal-title').textContent = opts.title || (danger ? 'Are you sure?' : 'Please confirm');
+      wrap.querySelector('p').textContent = msg;
+      var input = wrap.querySelector('.vl-modal-input');
+      if(input){
+        input.placeholder = opts.placeholder || '';
+        input.value = opts.value || '';
+        if(opts.inputMode) input.inputMode = opts.inputMode;
+        if(opts.readonly) input.readOnly = true;
+      }
+      var okBtn = wrap.querySelector('.vl-modal-actions > button:last-child');
+      okBtn.textContent = opts.okText || (isPrompt ? 'Continue' : 'Confirm');
+      var cancelVal = input ? null : false;
       function done(v){
         document.removeEventListener('keydown', onKey);
         wrap.classList.remove('show');
         setTimeout(function(){ wrap.remove(); }, 200);
         resolve(v);
       }
-      function onKey(e){ if(e.key === 'Escape') done(false); }
+      function ok(){ done(input ? input.value : true); }
+      function onKey(e){
+        if(e.key === 'Escape') done(cancelVal);
+        else if(e.key === 'Enter' && input && document.activeElement === input){ e.preventDefault(); ok(); }
+      }
       document.addEventListener('keydown', onKey);
-      wrap.querySelector('.vl-btn-ghost').onclick = function(){ done(false); };
-      ok.onclick = function(){ done(true); };
-      wrap.addEventListener('click', function(e){ if(e.target === wrap) done(false); });
-      ok.focus();
+      wrap.querySelector('.vl-btn-ghost').onclick = function(){ done(cancelVal); };
+      okBtn.onclick = ok;
+      wrap.addEventListener('click', function(e){ if(e.target === wrap) done(cancelVal); });
+      document.body.appendChild(wrap);
+      requestAnimationFrame(function(){ wrap.classList.add('show'); });
+      if(input){ input.focus(); if(opts.readonly) input.select(); } else { okBtn.focus(); }
+    });
+  }
+  window.vlConfirm = function(msg, opts){
+    return vlModal(Object.assign({ message: msg }, opts || {})).then(function(v){ return v === true; });
+  };
+  window.vlPrompt = function(msg, opts){
+    return vlModal(Object.assign({ message: msg, prompt: true }, opts || {})).then(function(v){
+      return (typeof v === 'string') ? v : null;
     });
   };
 
@@ -15445,19 +15513,18 @@ function vlMountChallengeSchedule(challengeId){
   .vlh-tabs button.on{background:var(--lime);color:#0B0F14;border-color:transparent;font-weight:600}
   .vlh-body{padding:16px max(16px,var(--sar)) calc(48px + var(--sab)) max(16px,var(--sal));max-width:1100px;margin:0 auto}
   .vlh-body [hidden]{display:none!important}
-  .vlh-grid{display:grid;grid-template-columns:1fr;gap:16px}
-  @media (min-width:700px){.vlh-grid{grid-template-columns:1fr 1fr}}
+  .vlh-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
   .vlh-card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;min-width:0;
     display:flex;flex-direction:column}
-  .vlh-card video{display:block;width:100%;max-height:60vh;background:#000}
-  .vlh-meta{padding:12px 14px 0;min-width:0}
-  .vlh-card-title{margin:0;font:600 15px 'Space Grotesk',sans-serif;overflow-wrap:anywhere}
-  .vlh-sub{margin:3px 0 0;color:var(--muted);font-size:12.5px;overflow-wrap:anywhere}
+  .vlh-card video{display:block;width:100%;aspect-ratio:4/5;object-fit:contain;background:#000}
+  .vlh-meta{padding:8px 10px 0;min-width:0}
+  .vlh-card-title{margin:0;font:600 13.5px 'Space Grotesk',sans-serif;overflow-wrap:anywhere;line-height:1.3}
+  .vlh-sub{margin:2px 0 0;color:var(--muted);font-size:11.5px;overflow-wrap:anywhere;line-height:1.35}
   .vlh-tag{display:inline-block;margin-top:8px;font-size:12px;padding:3px 9px;border-radius:999px;
     border:1px solid var(--line);color:var(--muted)}
   .vlh-tag-warn{color:var(--amber);border-color:var(--amber)}
-  .vlh-actions{padding:10px 14px 14px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-  .vlh-small{padding:8px 12px!important;font-size:13px!important}
+  .vlh-actions{padding:8px 10px 10px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+  .vlh-small{padding:6px 9px!important;font-size:12px!important}
   .vlh-danger{color:var(--danger)!important}
   .vlh-reportbox{display:flex;flex-wrap:wrap;gap:8px;width:100%}
   .vlh-reportbox input,.vlh-form input,.vlh-form select{background:var(--panel-2);color:var(--text);border:1px solid var(--line);
@@ -15778,6 +15845,7 @@ function vlMountChallengeSchedule(challengeId){
       mine.forEach(function(doc){
         var x = doc.data();
         if (x.matchId) usedMatch[x.matchId] = true;
+        if (x.challengeKey) usedMatch[x.challengeKey] = true;
         lastMs = Math.max(lastMs, tsMs(x.createdAt));
       });
       var userDoc = await db.collection('users').doc(me).get();
@@ -15789,11 +15857,14 @@ function vlMountChallengeSchedule(challengeId){
       if (wins.size < MIN_WINS) { box.innerHTML = elig + emptyHTML('Not yet', 'Win ' + (MIN_WINS - wins.size) + ' more confirmed match(es) to unlock uploads.'); return; }
       if (waitMs > 0) { box.innerHTML = elig + emptyHTML('Come back later', 'You can upload one highlight every 24 hours.'); return; }
 
-      var options = [];
+      var options = [], seenChallenge = {};
       wins.forEach(function(doc){
         if (usedMatch[doc.id]) return;
         var m = doc.data();
-        options.push('<option value="' + esc(doc.id) + '" data-game="' + esc(m.game || '') + '">Win vs ' +
+        var ck = m.challengeId || doc.id;
+        if (seenChallenge[ck]) return;
+        seenChallenge[ck] = true;
+        options.push('<option value="' + esc(doc.id) + '" data-game="' + esc(m.game || '') + '">You vs ' +
           esc(m.opponent || m.opponentGamertag || 'opponent') + (m.game ? ' · ' + esc(m.game) : '') + '</option>');
       });
       if (!options.length) { box.innerHTML = elig + emptyHTML('Nothing new to share', 'Every win you have already has a highlight. Win another match to upload more.'); return; }
@@ -15925,6 +15996,36 @@ function vlMountChallengeSchedule(challengeId){
       toast(err.message, 'error');
     }
   }
+})();
+</script>
+<style id="vl-busy-css">
+  button.vl-pressed{transform:scale(.97);transition:transform .08s ease}
+  button.vl-working{opacity:.85;cursor:wait}
+  button.vl-working::before{content:"";display:inline-block;width:12px;height:12px;margin-right:8px;vertical-align:-1px;
+    border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:vlBusySpin .75s linear infinite}
+  @keyframes vlBusySpin{to{transform:rotate(360deg)}}
+  @media (prefers-reduced-motion:reduce){button.vl-working::before{animation-duration:2.5s}}
+</style>
+<script id="vl-busy-js">
+(function(){
+  if (window.__vlBusyReady) return;
+  window.__vlBusyReady = true;
+
+  // Every button gives instant press feedback. If a button switches itself off while its
+  // work runs (disabled), it also shows a spinner until it is switched back on.
+  document.addEventListener('click', function(e){
+    var b = e.target && e.target.closest ? e.target.closest('button') : null;
+    if (!b || b.disabled) return;
+    if (b.closest('#vlhPanel') || b.closest('.vlh-modal') || b.hasAttribute('data-vl-nobusy')) return;
+    b.classList.add('vl-pressed');
+    setTimeout(function(){ b.classList.remove('vl-pressed'); }, 160);
+    var obs = new MutationObserver(function(){
+      if (b.disabled) b.classList.add('vl-working');
+      else { b.classList.remove('vl-working'); obs.disconnect(); }
+    });
+    obs.observe(b, { attributes: true, attributeFilter: ['disabled'] });
+    setTimeout(function(){ obs.disconnect(); b.classList.remove('vl-working'); }, 20000);
+  }, true);
 })();
 </script>
 </body>
