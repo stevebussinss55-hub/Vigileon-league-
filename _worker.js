@@ -1012,10 +1012,9 @@ async function handleHighlightUpload({ request, env }) {
   let form; try { form = await request.formData(); } catch (e) { return jsonRes({ error: 'Could not read the upload.' }, 400); }
   const idToken = String(form.get('idToken') || '');
   const matchId = String(form.get('matchId') || '');
-  const game = String(form.get('game') || '').trim().slice(0, 60);
   const title = String(form.get('title') || '').trim().slice(0, 80);
   const file = form.get('file');
-  if (!idToken || !matchId || !game || !title) return jsonRes({ error: 'Choose a win, a game and a title.' }, 400);
+  if (!idToken || !matchId || !title) return jsonRes({ error: 'Choose a win and a title.' }, 400);
   if (!file || typeof file.size !== 'number' || !file.size) return jsonRes({ error: 'Choose a video file.' }, 400);
   if (file.size > HL_MAX_BYTES) return jsonRes({ error: 'That video is over 15 MB. Shorten it or lower the quality, then try again.' }, 413);
   const ext = HL_TYPES[file.type];
@@ -1038,6 +1037,9 @@ async function handleHighlightUpload({ request, env }) {
     const match = await getDocObj(base, token, `matches/${encodeURIComponent(matchId)}`);
     if (!match || match.data.userId !== uid || match.data.status !== 'confirmed' || match.data.result !== 'win')
       return jsonRes({ error: 'Pick one of your confirmed wins to make the highlight from.' }, 403);
+    // The game tag always comes from the match itself, never from the form.
+    const game = String(match.data.game || '').trim().slice(0, 60);
+    if (!game) return jsonRes({ error: 'This match has no game recorded, so it cannot be used for a highlight.' }, 403);
     const wins = await hlRunDocs(base, token, 'matches',
       [hlEq('userId', uid), hlEq('status', 'confirmed'), hlEq('result', 'win')], HL_MIN_WINS);
     if (wins.length < HL_MIN_WINS)
