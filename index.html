@@ -15470,6 +15470,12 @@ function vlMountChallengeSchedule(challengeId){
   .vlh-chips{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 14px}
   .vlh-chip{background:var(--panel);color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:6px 13px;font:500 12.5px 'Inter',sans-serif;cursor:pointer}
   .vlh-chip.on{background:var(--lime);color:#0B0F14;border-color:transparent;font-weight:600}
+  .vlh-spin{display:inline-block;width:14px;height:14px;border:2px solid var(--line);border-top-color:var(--lime);border-radius:50%;margin-right:8px;vertical-align:-2px;animation:vlhSpin .8s linear infinite}
+  .vlh-loading{display:flex;align-items:center;gap:4px;color:var(--muted);padding:4px 0 14px;font-size:13.5px}
+  .vlh-panel button{transition:transform .08s ease,opacity .15s ease}
+  .vlh-panel button:active:not(:disabled){transform:scale(.96)}
+  .vlh-panel button:disabled{opacity:.7;cursor:wait}
+  @keyframes vlhSpin{to{transform:rotate(360deg)}}
   .vlh-empty{padding:28px 20px;border:1px dashed var(--line);border-radius:var(--radius);text-align:center;color:var(--muted)}
   .vlh-empty b{display:block;color:var(--text);font:600 15px 'Space Grotesk',sans-serif;margin-bottom:4px}
   .vlh-empty p{margin:0}
@@ -15497,7 +15503,7 @@ function vlMountChallengeSchedule(challengeId){
   .vlh-sk-line{height:12px;margin:12px 0 0;border-radius:6px;background:var(--panel-2);width:70%}
   .vlh-sk-line.short{width:40%;margin-bottom:14px}
   @keyframes vlhShimmer{0%{background-position:150% 0}100%{background-position:-50% 0}}
-  @media (prefers-reduced-motion:reduce){.vlh-skeleton .vlh-sk-video{animation:none}.vlh-fill{transition:none}}
+  @media (prefers-reduced-motion:reduce){.vlh-skeleton .vlh-sk-video{animation:none}.vlh-fill{transition:none}.vlh-spin{animation-duration:2.4s}}
 </style>
 <script id="vl-highlights-js">
 (function(){
@@ -15675,6 +15681,9 @@ function vlMountChallengeSchedule(challengeId){
   function emptyHTML(title, text){
     return '<div class="vlh-empty"><b>' + esc(title) + '</b><p>' + esc(text) + '</p></div>';
   }
+  function loadingHTML(text){
+    return '<div class="vlh-loading" role="status"><span class="vlh-spin" aria-hidden="true"></span>' + esc(text) + '</div>';
+  }
   function skeletonHTML(n){
     var one = '<div class="vlh-card vlh-skeleton"><div class="vlh-sk-video"></div><div class="vlh-meta"><div class="vlh-sk-line"></div><div class="vlh-sk-line short"></div></div></div>';
     return '<div class="vlh-grid">' + new Array(n + 1).join(one) + '</div>';
@@ -15713,7 +15722,7 @@ function vlMountChallengeSchedule(challengeId){
   async function loadFeed(){
     var box = $('vlhFeed');
     if (!currentUser) { box.innerHTML = emptyHTML('Sign in to watch highlights', 'Highlights are for signed-in players.'); return; }
-    box.innerHTML = skeletonHTML(2);
+    box.innerHTML = loadingHTML('Loading clips…') + skeletonHTML(2);
     try {
       var snap = await db.collection('highlights').where('status', '==', 'approved').limit(60).get();
       var rows = [];
@@ -15728,12 +15737,15 @@ function vlMountChallengeSchedule(challengeId){
 
   async function sendReport(btn){
     var input = btn.parentElement.querySelector('input');
+    var label = btn.textContent;
     btn.disabled = true;
+    btn.innerHTML = '<span class="vlh-spin" aria-hidden="true"></span>Sending…';
     try {
       await apiPost('/api/highlight-report', { id: btn.getAttribute('data-send-report'), reason: input.value.trim() });
       btn.parentElement.innerHTML = '<span class="vlh-sub">Thanks. An admin will look at this clip.</span>';
     } catch (err) {
       btn.disabled = false;
+      btn.textContent = label;
       toast(err.message, 'error');
     }
   }
@@ -15757,7 +15769,7 @@ function vlMountChallengeSchedule(challengeId){
     var box = $('vlhUpload');
     durationOk = false;
     if (!currentUser) { box.innerHTML = emptyHTML('Sign in to upload', 'You need to be signed in to send a highlight.'); return; }
-    box.innerHTML = skeletonHTML(0);
+    box.innerHTML = loadingHTML('Checking your wins…');
     try {
       var me = uid();
       var wins = await db.collection('matches').where('userId', '==', me).where('status', '==', 'confirmed').where('result', '==', 'win').limit(100).get();
@@ -15841,6 +15853,7 @@ function vlMountChallengeSchedule(challengeId){
       if (!f || !durationOk) { note(check, 'Choose a video that is ' + MAX_SECONDS + ' seconds or less.', 'error'); return; }
       var btn = $('vlhSubmit'), bar = $('vlhProgress'), fill = $('vlhProgressFill');
       btn.disabled = true;
+      btn.innerHTML = '<span class="vlh-spin" aria-hidden="true"></span>Starting upload…';
       bar.hidden = false;
       fill.style.width = '0%';
       note(check, 'Uploading. Keep the app open until this finishes.', '');
@@ -15850,7 +15863,10 @@ function vlMountChallengeSchedule(challengeId){
         fd.append('matchId', form.elements.matchId.value);
         fd.append('title', form.elements.clipTitle.value.trim());
         fd.append('file', f);
-        await postForm('/api/highlight-upload', fd, function(p){ fill.style.width = Math.round(p * 100) + '%'; });
+        await postForm('/api/highlight-upload', fd, function(p){
+          fill.style.width = Math.round(p * 100) + '%';
+          btn.innerHTML = '<span class="vlh-spin" aria-hidden="true"></span>Uploading ' + Math.round(p * 100) + '%';
+        });
         fill.style.width = '100%';
         toast('Uploaded. An admin will review it before it goes live.', 'ok');
         setTimeout(loadUpload, 800);
@@ -15858,6 +15874,7 @@ function vlMountChallengeSchedule(challengeId){
         note(check, err.message, 'error');
         bar.hidden = true;
         btn.disabled = false;
+        btn.textContent = 'Upload highlight';
       }
     });
   }
@@ -15866,7 +15883,7 @@ function vlMountChallengeSchedule(challengeId){
   async function loadReview(){
     var box = $('vlhReview');
     if (!isAdmin) { box.innerHTML = emptyHTML('Admins only', 'Only admins can review highlights.'); return; }
-    box.innerHTML = skeletonHTML(1);
+    box.innerHTML = loadingHTML('Loading the review queue…') + skeletonHTML(1);
     try {
       var pend = await db.collection('highlights').where('status', '==', 'pending').limit(50).get();
       var live = await db.collection('highlights').where('status', '==', 'approved').limit(100).get();
@@ -15894,13 +15911,17 @@ function vlMountChallengeSchedule(challengeId){
     if (action === 'remove') ok = await askConfirm('Remove this clip? The uploader gets a strike.', 'Remove');
     if (action === 'reject') ok = await askConfirm('Reject this clip? It will be deleted, with no strike.', 'Reject');
     if (!ok) return;
+    var label = btn.textContent;
     btn.disabled = true;
+    btn.innerHTML = '<span class="vlh-spin" aria-hidden="true"></span>' +
+      (action === 'approve' ? 'Approving…' : action === 'reject' ? 'Rejecting…' : 'Removing…');
     try {
       await apiPost('/api/highlight-review', { id: id, action: action });
       toast(action === 'approve' ? 'Clip approved.' : action === 'reject' ? 'Clip rejected.' : 'Clip removed.', 'ok');
       loadReview();
     } catch (err) {
       btn.disabled = false;
+      btn.textContent = label;
       toast(err.message, 'error');
     }
   }
