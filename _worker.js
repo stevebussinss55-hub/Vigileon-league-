@@ -974,6 +974,212 @@ async function handleIndexPage({ request, env }) {
   return new Response(out, { status: 200, headers });
 }
 
+/* ======================================================================================
+   HIGHLIGHTS — short gameplay clips (upload, approval, playback, reports)
+   Files: R2 bucket bound as env.HIGHLIGHTS (private). Details: Firestore `highlights`.
+   • Upload needs: signed in, 3+ confirmed wins, the clip linked to one of those wins,
+     one clip per match, one upload per 24 hours, under 3 strikes, video up to 15 MB.
+     Every new clip starts as "pending".
+   • Only admins (the `admins` list) approve, reject or remove. Removing an approved clip
+     gives the uploader a strike. Rejecting a pending clip does not.
+   • Approved clips play for anyone with the link.
+   • At most 5 approved clips per player. Approving a 6th retires the oldest one.
+   • A report sends an approved clip back to "pending" for the admins.
+   ====================================================================================== */
+const HL_MIN_WINS = 3, HL_MAX_BYTES = 15 * 1024 * 1024, HL_ACTIVE_CAP = 5, HL_STRIKE_LIMIT = 3;
+const HL_DAY_MS = 24 * 3600 * 1000;
+const HL_TYPES = { 'video/mp4': 'mp4', 'video/quicktime': 'mov', 'video/webm': 'webm' };
+
+const hlEq = (field, value) => ({ field: { fieldPath: field }, op: 'EQUAL', value: toV(value) });
+const hlId = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, '0')).join('');
+
+// Runs a query and returns [{ id, data, updateTime }] (fields decoded).
+async function hlRunDocs(base, token, collectionId, filters, limit = 300) {
+  const sq = { from: [{ collectionId }], limit };
+  if (filters.length === 1) sq.where = { fieldFilter: filters[0] };
+  if (filters.length > 1) sq.where = { compositeFilter: { op: 'AND', filters: filters.map(f => ({ fieldFilter: f })) } };
+  const r = await gfetch(`${base}:runQuery`, token, { method: 'POST', body: JSON.stringify({ structuredQuery: sq }) });
+  if (!r.ok) throw new Error('Query failed: ' + JSON.stringify(r.data).slice(0, 300));
+  return (Array.isArray(r.data) ? r.data : []).filter(x => x.document).map(x => ({
+    id: x.document.name.split('/').pop(), data: fromFields(x.document.fields || {}), updateTime: x.document.updateTime
+  }));
+}
+
+async function handleHighlightUpload({ request, env }) {
+  if (request.method !== 'POST') return jsonRes({ error: 'Method not allowed' }, 405);
+  if (!env.FIREBASE_SERVICE_ACCOUNT_JSON || !env.HIGHLIGHTS) return jsonRes({ error: 'Highlights are not set up yet.' }, 500);
+
+  let form; try { form = await request.formData(); } catch (e) { return jsonRes({ error: 'Could not read the upload.' }, 400); }
+  const idToken = String(form.get('idToken') || '');
+  const matchId = String(form.get('matchId') || '');
+  const game = String(form.get('game') || '').trim().slice(0, 60);
+  const title = String(form.get('title') || '').trim().slice(0, 80);
+  const file = form.get('file');
+  if (!idToken || !matchId || !game || !title) return jsonRes({ error: 'Choose a win, a game and a title.' }, 400);
+  if (!file || typeof file.size !== 'number' || !file.size) return jsonRes({ error: 'Choose a video file.' }, 400);
+  if (file.size > HL_MAX_BYTES) return jsonRes({ error: 'That video is over 15 MB. Shorten it or lower the quality, then try again.' }, 413);
+  const ext = HL_TYPES[file.type];
+  if (!ext) return jsonRes({ error: 'Upload an MP4, MOV or WebM video.' }, 415);
+
+  try {
+    const sa = parseServiceAccount(env.FIREBASE_SERVICE_ACCOUNT_JSON);
+    let claims; try { claims = await verifyIdToken(idToken, sa.project_id); }
+    catch (e) { return jsonRes({ error: 'Please sign in again, then try once more.' }, 401); }
+    const uid = claims.sub;
+    const token = await getAccessToken(sa);
+    const base = firestoreBase(sa);
+
+    const user = await getDocObj(base, token, `users/${encodeURIComponent(uid)}`);
+    const ud = user ? user.data : {};
+    if ((ud.highlightStrikes || 0) >= HL_STRIKE_LIMIT)
+      return jsonRes({ error: 'Highlight uploads are paused on this account. Contact the admin.' }, 403);
+
+    // 1) The clip must come from one of the player's own confirmed wins.
+    const match = await getDocObj(base, token, `matches/${encodeURIComponent(matchId)}`);
+    if (!match || match.data.userId !== uid || match.data.status !== 'confirmed' || match.data.result !== 'win')
+      return jsonRes({ error: 'Pick one of your confirmed wins to make the highlight from.' }, 403);
+    const wins = await hlRunDocs(base, token, 'matches',
+      [hlEq('userId', uid), hlEq('status', 'confirmed'), hlEq('result', 'win')], HL_MIN_WINS);
+    if (wins.length < HL_MIN_WINS)
+      return jsonRes({ error: `You need ${HL_MIN_WINS} confirmed wins before you can upload a highlight. Keep playing.` }, 403);
+
+    // 2) One clip per match, and one upload per 24 hours.
+    const mine = await hlRunDocs(base, token, 'highlights', [hlEq('uid', uid)]);
+    if (mine.some(h => h.data.matchId === matchId))
+      return jsonRes({ error: 'You already sent a highlight for this match.' }, 409);
+    const recent = mine.filter(h => new Date(h.data.createdAt || 0).getTime() > Date.now() - HL_DAY_MS);
+    if (recent.length)
+      return jsonRes({ error: 'You can upload one highlight every 24 hours. Try again later.' }, 429);
+
+    // 3) Store the file, then the record. If the record fails, the file is removed again.
+    const id = hlId();
+    const key = `highlights/${id}.${ext}`;
+    await env.HIGHLIGHTS.put(key, await file.arrayBuffer(), { httpMetadata: { contentType: file.type } });
+    const rec = await createDocWithId(base, token, 'highlights', id, {
+      uid, gamertag: ud.gamertag || 'Player', game, title, matchId,
+      challengeId: match.data.challengeId || null,
+      r2Key: key, contentType: file.type, sizeBytes: file.size,
+      status: 'pending', createdAt: new Date(), approvedAt: null
+    });
+    if (!rec.ok) {
+      await env.HIGHLIGHTS.delete(key);
+      throw new Error('Could not save the highlight: ' + JSON.stringify(rec.data).slice(0, 200));
+    }
+    return jsonRes({ ok: true, id, status: 'pending' });
+  } catch (err) {
+    console.error('highlight upload failed:', err && err.message);
+    return jsonRes({ error: 'Could not upload the highlight. Please try again.' }, 500);
+  }
+}
+
+// Public playback: approved clips only. Supports Range requests, which phones need to play video.
+async function handleHighlightVideo({ request, env }) {
+  const id = new URL(request.url).searchParams.get('id') || '';
+  if (!/^[a-f0-9]{16,64}$/.test(id) || !env.HIGHLIGHTS || !env.FIREBASE_SERVICE_ACCOUNT_JSON)
+    return new Response('Not found', { status: 404 });
+  try {
+    const sa = parseServiceAccount(env.FIREBASE_SERVICE_ACCOUNT_JSON);
+    const token = await getAccessToken(sa);
+    const base = firestoreBase(sa);
+    const h = await getDocObj(base, token, `highlights/${id}`);
+    if (!h || h.data.status !== 'approved') return new Response('Not found', { status: 404 });
+    const obj = await env.HIGHLIGHTS.get(h.data.r2Key, { range: request.headers });
+    if (!obj) return new Response('Not found', { status: 404 });
+
+    const headers = new Headers();
+    obj.writeHttpMetadata(headers);
+    headers.set('accept-ranges', 'bytes');
+    headers.set('cache-control', 'public, max-age=300');
+    if (obj.httpEtag) headers.set('etag', obj.httpEtag);
+    if (obj.range) {
+      const size = obj.size, r = obj.range;
+      let start, end;
+      if (r.suffix !== undefined) { start = size - r.suffix; end = size - 1; }
+      else { start = r.offset || 0; end = r.length !== undefined ? start + r.length - 1 : size - 1; }
+      headers.set('content-range', `bytes ${start}-${end}/${size}`);
+      headers.set('content-length', String(end - start + 1));
+      return new Response(obj.body, { status: 206, headers });
+    }
+    headers.set('content-length', String(obj.size));
+    return new Response(obj.body, { status: 200, headers });
+  } catch (err) {
+    console.error('highlight video failed:', err && err.message);
+    return new Response('Not found', { status: 404 });
+  }
+}
+
+// Admin decisions: approve | reject (pending, no strike) | remove (approved, gives a strike).
+async function handleHighlightReview({ request, env }) {
+  if (request.method !== 'POST') return jsonRes({ error: 'Method not allowed' }, 405);
+  if (!env.FIREBASE_SERVICE_ACCOUNT_JSON || !env.HIGHLIGHTS) return jsonRes({ error: 'Highlights are not set up yet.' }, 500);
+  let payload; try { payload = await request.json(); } catch (e) { return jsonRes({ error: 'Invalid JSON body.' }, 400); }
+  const { idToken, id, action } = payload || {};
+  if (!idToken || !/^[a-f0-9]{16,64}$/.test(String(id || '')) || !['approve', 'reject', 'remove'].includes(action))
+    return jsonRes({ error: 'Missing or invalid request.' }, 400);
+
+  try {
+    const sa = parseServiceAccount(env.FIREBASE_SERVICE_ACCOUNT_JSON);
+    let claims; try { claims = await verifyIdToken(idToken, sa.project_id); }
+    catch (e) { return jsonRes({ error: 'Please sign in again.' }, 401); }
+    const token = await getAccessToken(sa);
+    const base = firestoreBase(sa);
+    const email = claims.email || '';
+    const isAdmin = email && (await gfetch(`${base}/admins/${encodeURIComponent(email)}`, token)).ok;
+    if (!isAdmin) return jsonRes({ error: 'Only admins can review highlights.' }, 403);
+
+    const h = await getDocObj(base, token, `highlights/${id}`);
+    if (!h) return jsonRes({ error: 'Highlight not found.' }, 404);
+
+    if (action === 'approve') {
+      await patchDoc(base, token, `highlights/${id}`, { status: 'approved', approvedAt: new Date(), approvedBy: email, reported: false });
+      // Keep at most HL_ACTIVE_CAP approved clips per player: retire the oldest extras.
+      const approved = (await hlRunDocs(base, token, 'highlights', [hlEq('uid', h.data.uid), hlEq('status', 'approved')]))
+        .sort((a, b) => new Date(a.data.approvedAt || 0) - new Date(b.data.approvedAt || 0));
+      for (const old of approved.slice(0, Math.max(0, approved.length - HL_ACTIVE_CAP))) {
+        await patchDoc(base, token, `highlights/${old.id}`, { status: 'retired', retiredAt: new Date() });
+        await env.HIGHLIGHTS.delete(old.data.r2Key);
+      }
+    } else if (action === 'reject') {
+      await patchDoc(base, token, `highlights/${id}`, { status: 'rejected', rejectedAt: new Date(), rejectedBy: email });
+      await env.HIGHLIGHTS.delete(h.data.r2Key);
+    } else {
+      await patchDoc(base, token, `highlights/${id}`, { status: 'removed', removedAt: new Date(), removedBy: email });
+      await env.HIGHLIGHTS.delete(h.data.r2Key);
+      await incrementField(sa, base, token, `users/${encodeURIComponent(h.data.uid)}`, 'highlightStrikes', 1);
+    }
+    return jsonRes({ ok: true, status: action === 'approve' ? 'approved' : action === 'reject' ? 'rejected' : 'removed' });
+  } catch (err) {
+    console.error('highlight review failed:', err && err.message);
+    return jsonRes({ error: 'Could not save the decision. Please try again.' }, 500);
+  }
+}
+
+// Any signed-in player can report an approved clip. It goes back to the admin queue.
+async function handleHighlightReport({ request, env }) {
+  if (request.method !== 'POST') return jsonRes({ error: 'Method not allowed' }, 405);
+  if (!env.FIREBASE_SERVICE_ACCOUNT_JSON) return jsonRes({ error: 'Not set up yet.' }, 500);
+  let payload; try { payload = await request.json(); } catch (e) { return jsonRes({ error: 'Invalid JSON body.' }, 400); }
+  const { idToken, id, reason } = payload || {};
+  if (!idToken || !/^[a-f0-9]{16,64}$/.test(String(id || ''))) return jsonRes({ error: 'Missing or invalid request.' }, 400);
+  try {
+    const sa = parseServiceAccount(env.FIREBASE_SERVICE_ACCOUNT_JSON);
+    let claims; try { claims = await verifyIdToken(idToken, sa.project_id); }
+    catch (e) { return jsonRes({ error: 'Please sign in to report a clip.' }, 401); }
+    const token = await getAccessToken(sa);
+    const base = firestoreBase(sa);
+    const h = await getDocObj(base, token, `highlights/${id}`);
+    if (!h || h.data.status !== 'approved') return jsonRes({ error: 'Highlight not found.' }, 404);
+    await patchDoc(base, token, `highlights/${id}`, {
+      status: 'pending', reported: true, reportedBy: claims.sub,
+      reportReason: String(reason || '').slice(0, 200), reportedAt: new Date()
+    });
+    return jsonRes({ ok: true });
+  } catch (err) {
+    console.error('highlight report failed:', err && err.message);
+    return jsonRes({ error: 'Could not send the report. Please try again.' }, 500);
+  }
+}
+
 export default {
   async fetch(request, env, ctx) {
     const { pathname } = new URL(request.url);
@@ -984,6 +1190,10 @@ export default {
     if (pathname === '/api/wallet-adjust') return handleWalletAdjust({ request, env });
     if (pathname === '/api/delete-my-account') return handleDeleteMyAccount({ request, env });
     if (pathname === '/api/build-id') return handleBuildId({ request, env });
+    if (pathname === '/api/highlight-upload') return handleHighlightUpload({ request, env });
+    if (pathname === '/api/highlight-video') return handleHighlightVideo({ request, env });
+    if (pathname === '/api/highlight-review') return handleHighlightReview({ request, env });
+    if (pathname === '/api/highlight-report') return handleHighlightReport({ request, env });
     if (pathname === '/') return handleIndexPage({ request, env });
     return env.ASSETS.fetch(request); // everything else = normal static site files
   }

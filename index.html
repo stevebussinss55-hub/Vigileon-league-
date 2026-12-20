@@ -15427,5 +15427,321 @@ function vlMountChallengeSchedule(challengeId){
   window.vlOpenEntries = function(tid){ openEntries(tid); };
 })();
 </script>
+<script id="vl-highlights-js">
+(function(){
+  if (window.__vlHighlightsReady) return;
+  window.__vlHighlightsReady = true;
+
+  var GAMES = ['eFootball', 'Call of Duty', 'Mortal Kombat', 'NBA 2K', 'FC 25', 'PUBG Mobile', 'Other'];
+  var MAX_BYTES = 15 * 1024 * 1024, MAX_SECONDS = 30, MIN_WINS = 3, STRIKE_LIMIT = 3, DAY_MS = 24 * 3600 * 1000;
+
+  function esc(s){ return escapeHtml(String(s == null ? '' : s)); }
+  function $(id){ return document.getElementById(id); }
+  function tsMs(v){ if(!v) return 0; if (typeof v.toMillis === 'function') return v.toMillis(); var t = new Date(v).getTime(); return isNaN(t) ? 0 : t; }
+  function uid(){ return currentUser ? currentUser.uid : null; }
+  function note(el, text, kind){
+    el.textContent = text || '';
+    el.className = 'vlh-note' + (kind ? ' vlh-' + kind : '');
+    el.hidden = !text;
+  }
+  async function apiPost(path, body){
+    if (!currentUser) throw new Error('Sign in first.');
+    var payload = Object.assign({ idToken: await currentUser.getIdToken() }, body || {});
+    var res = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+    var data = await res.json().catch(function(){ return {}; });
+    if (!res.ok) throw new Error(data.error || 'Something went wrong. Please try again.');
+    return data;
+  }
+
+  /* ---------- styles ---------- */
+  var css = [
+    '#vlhLaunch{position:fixed;left:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:8000;',
+    'background:var(--lime,#C8FF3D);color:#0a0f0a;border:0;border-radius:999px;padding:11px 16px;font:700 14px system-ui,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.35);cursor:pointer}',
+    '.vlh-panel{position:fixed;inset:0;z-index:9000;background:#0a0f0a;color:#eef3e6;overflow-y:auto;-webkit-overflow-scrolling:touch;font:14px/1.45 system-ui,sans-serif}',
+    '.vlh-panel[hidden]{display:none!important}',
+    '.vlh-top{display:flex;align-items:center;justify-content:space-between;padding:calc(14px + env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) 12px max(16px,env(safe-area-inset-left,0px));border-bottom:1px solid #1e2a1c}',
+    '.vlh-top b{font-size:18px}',
+    '.vlh-close{background:none;border:0;color:#eef3e6;font-size:20px;cursor:pointer;padding:4px 8px}',
+    '.vlh-tabs{display:flex;gap:8px;padding:12px max(16px,env(safe-area-inset-right,0px)) 4px max(16px,env(safe-area-inset-left,0px))}',
+    '.vlh-tabs button{background:#131a12;color:#eef3e6;border:1px solid #1e2a1c;border-radius:999px;padding:8px 14px;cursor:pointer}',
+    '.vlh-tabs button.on{background:var(--lime,#C8FF3D);color:#0a0f0a;border-color:transparent;font-weight:700}',
+    '.vlh-body{padding:12px max(16px,env(safe-area-inset-right,0px)) 40px max(16px,env(safe-area-inset-left,0px))}',
+    '.vlh-body [hidden]{display:none!important}',
+    '.vlh-grid{display:grid;grid-template-columns:1fr;gap:14px}',
+    '@media (min-width:640px){.vlh-grid{grid-template-columns:1fr 1fr}}',
+    '.vlh-card{background:#131a12;border:1px solid #1e2a1c;border-radius:12px;overflow:hidden;min-width:0}',
+    '.vlh-card video{display:block;width:100%;max-height:62vh;background:#000}',
+    '.vlh-meta{padding:10px 12px 0}',
+    '.vlh-meta b{display:block;font-size:15px;overflow-wrap:anywhere}',
+    '.vlh-meta span{display:block;color:#9aa894;font-size:12.5px;overflow-wrap:anywhere}',
+    '.vlh-tag{display:inline-block;margin-top:6px;font-size:12px;padding:3px 8px;border-radius:999px;background:#2a2412;color:#ffd166}',
+    '.vlh-actions{padding:8px 12px 12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}',
+    '.vlh-actions button,.vlh-reportbox button{border-radius:8px;padding:8px 12px;cursor:pointer;font-size:13px;border:1px solid #2a3a26;background:#0f150e;color:#eef3e6}',
+    '.vlh-primary{background:var(--lime,#C8FF3D)!important;color:#0a0f0a!important;border-color:transparent!important;font-weight:700}',
+    '.vlh-danger{color:#ff8a8a!important}',
+    '.vlh-link{background:none!important;border:0!important;color:#9aa894!important;text-decoration:underline}',
+    '.vlh-reportbox{display:flex;flex-wrap:wrap;gap:8px;width:100%}',
+    '.vlh-reportbox input,.vlh-form input,.vlh-form select{background:#0f150e;color:#eef3e6;border:1px solid #2a3a26;border-radius:8px;padding:10px;font:inherit;width:100%;box-sizing:border-box;min-width:0}',
+    '.vlh-form{display:flex;flex-direction:column;gap:10px;max-width:520px}',
+    '.vlh-form label{font-size:13px;color:#9aa894;margin-top:4px}',
+    '.vlh-muted{color:#9aa894}',
+    '.vlh-h{font-size:15px;margin:18px 0 8px}',
+    '.vlh-note{margin:10px 0;padding:10px 12px;border-radius:8px;background:#131a12;border:1px solid #2a3a26;font-size:13.5px}',
+    '.vlh-note.vlh-error{border-color:#7a2a2a;color:#ff9b9b}',
+    '.vlh-note.vlh-ok{border-color:#3d6b2a;color:#b9f08a}',
+    '.vlh-note[hidden]{display:none!important}'
+  ].join('');
+  var style = document.createElement('style');
+  style.textContent = css;
+  document.head.appendChild(style);
+
+  /* ---------- launcher and panel ---------- */
+  var launch = document.createElement('button');
+  launch.id = 'vlhLaunch';
+  launch.type = 'button';
+  launch.textContent = '🎬 Highlights';
+  document.body.appendChild(launch);
+
+  var panel = document.createElement('div');
+  panel.id = 'vlhPanel';
+  panel.className = 'vlh-panel';
+  panel.hidden = true;
+  panel.innerHTML =
+    '<div class="vlh-top"><b>Highlights</b><button type="button" class="vlh-close" aria-label="Close">✕</button></div>' +
+    '<div class="vlh-tabs">' +
+      '<button type="button" data-tab="feed" class="on">Feed</button>' +
+      '<button type="button" data-tab="upload">Upload</button>' +
+      '<button type="button" data-tab="review" id="vlhReviewTab" hidden>Review</button>' +
+    '</div>' +
+    '<div class="vlh-body">' +
+      '<div id="vlhFeed"></div>' +
+      '<div id="vlhUpload" hidden></div>' +
+      '<div id="vlhReview" hidden></div>' +
+    '</div>';
+  document.body.appendChild(panel);
+
+  function show(tab){
+    panel.querySelectorAll('.vlh-tabs [data-tab]').forEach(function(b){ b.classList.toggle('on', b.getAttribute('data-tab') === tab); });
+    $('vlhFeed').hidden = tab !== 'feed';
+    $('vlhUpload').hidden = tab !== 'upload';
+    $('vlhReview').hidden = tab !== 'review';
+    if (tab === 'feed') loadFeed();
+    if (tab === 'upload') loadUpload();
+    if (tab === 'review') loadReview();
+  }
+
+  launch.addEventListener('click', function(){
+    $('vlhReviewTab').hidden = !isAdmin;
+    panel.hidden = false;
+    show('feed');
+  });
+
+  panel.addEventListener('click', async function(e){
+    var t = e.target;
+    if (t.closest('.vlh-close')) { panel.hidden = true; return; }
+    var tabBtn = t.closest('.vlh-tabs [data-tab]');
+    if (tabBtn) { show(tabBtn.getAttribute('data-tab')); return; }
+    var rep = t.closest('[data-report]');
+    if (rep) {
+      var box = rep.closest('.vlh-card').querySelector('.vlh-reportbox');
+      box.hidden = !box.hidden;
+      return;
+    }
+    var send = t.closest('[data-send-report]');
+    if (send) { await sendReport(send); return; }
+    var act = t.closest('[data-act]');
+    if (act) { await review(act); return; }
+  });
+
+  /* ---------- cards ---------- */
+  function cardHTML(id, d, mode){
+    var src = '/api/highlight-video?id=' + encodeURIComponent(id);
+    var tags = d.reported ? '<span class="vlh-tag">Reported' + (d.reportReason ? ': ' + esc(d.reportReason) : '') + '</span>' : '';
+    var acts = '';
+    if (mode === 'feed') {
+      if (uid() && d.uid !== uid()) {
+        acts = '<button type="button" class="vlh-link" data-report="' + esc(id) + '">Report</button>' +
+          '<div class="vlh-reportbox" hidden><input type="text" maxlength="200" placeholder="Why? (optional)">' +
+          '<button type="button" class="vlh-primary" data-send-report="' + esc(id) + '">Send report</button></div>';
+      }
+    } else if (mode === 'pending') {
+      acts = '<button type="button" class="vlh-primary" data-act="approve" data-id="' + esc(id) + '">Approve</button> ' +
+             '<button type="button" class="vlh-danger" data-act="reject" data-id="' + esc(id) + '">Reject</button>';
+    } else {
+      acts = '<button type="button" class="vlh-danger" data-act="remove" data-id="' + esc(id) + '">Remove (gives a strike)</button>';
+    }
+    return '<article class="vlh-card"><video controls playsinline preload="metadata" src="' + esc(src) + '"></video>' +
+      '<div class="vlh-meta"><b>' + esc(d.title) + '</b><span>' + esc(d.gamertag) + ' · ' + esc(d.game) + '</span>' + tags + '</div>' +
+      '<div class="vlh-actions">' + acts + '</div></article>';
+  }
+
+  /* ---------- feed (approved clips, any signed-in player) ---------- */
+  async function loadFeed(){
+    var box = $('vlhFeed');
+    if (!currentUser) { box.innerHTML = '<p class="vlh-muted">Sign in to watch highlights.</p>'; return; }
+    box.innerHTML = '<p class="vlh-muted">Loading clips…</p>';
+    try {
+      var snap = await db.collection('highlights').where('status', '==', 'approved').limit(60).get();
+      var rows = [];
+      snap.forEach(function(doc){ rows.push({ id: doc.id, d: doc.data() }); });
+      rows.sort(function(a, b){ return tsMs(b.d.approvedAt || b.d.createdAt) - tsMs(a.d.approvedAt || a.d.createdAt); });
+      box.innerHTML = rows.length
+        ? '<div class="vlh-grid">' + rows.map(function(r){ return cardHTML(r.id, r.d, 'feed'); }).join('') + '</div>'
+        : '<p class="vlh-muted">No highlights yet. Get 3 confirmed wins, then upload the first one.</p>';
+    } catch (err) {
+      box.innerHTML = '<p class="vlh-note vlh-error">Could not load highlights: ' + esc(err.message) + '</p>';
+    }
+  }
+
+  async function sendReport(btn){
+    var input = btn.parentElement.querySelector('input');
+    btn.disabled = true;
+    try {
+      await apiPost('/api/highlight-report', { id: btn.getAttribute('data-send-report'), reason: input.value.trim() });
+      btn.parentElement.innerHTML = '<span class="vlh-muted">Thanks. An admin will look at this clip.</span>';
+    } catch (err) {
+      btn.disabled = false;
+      alert(err.message);
+    }
+  }
+
+  /* ---------- upload ---------- */
+  var durationOk = false;
+
+  async function loadUpload(){
+    var box = $('vlhUpload');
+    durationOk = false;
+    if (!currentUser) { box.innerHTML = '<p class="vlh-muted">Sign in to upload a highlight.</p>'; return; }
+    box.innerHTML = '<p class="vlh-muted">Checking your wins…</p>';
+    try {
+      var me = uid();
+      var wins = await db.collection('matches').where('userId', '==', me).where('status', '==', 'confirmed').where('result', '==', 'win').limit(100).get();
+      var mine = await db.collection('highlights').where('uid', '==', me).get();
+      var usedMatch = {}, lastMs = 0;
+      mine.forEach(function(doc){
+        var x = doc.data();
+        if (x.matchId) usedMatch[x.matchId] = true;
+        lastMs = Math.max(lastMs, tsMs(x.createdAt));
+      });
+      var userDoc = await db.collection('users').doc(me).get();
+      var strikes = (userDoc.exists && userDoc.data().highlightStrikes) || 0;
+
+      if (strikes >= STRIKE_LIMIT) { box.innerHTML = '<p class="vlh-note vlh-error">Highlight uploads are paused on this account. Contact the admin.</p>'; return; }
+      if (wins.size < MIN_WINS) { box.innerHTML = '<p class="vlh-note">You need ' + MIN_WINS + ' confirmed wins before you can upload a highlight. You have ' + wins.size + ' so far.</p>'; return; }
+      var waitMs = lastMs ? lastMs + DAY_MS - Date.now() : 0;
+      if (waitMs > 0) { box.innerHTML = '<p class="vlh-note">You can upload again in about ' + Math.ceil(waitMs / 3600000) + ' hour(s).</p>'; return; }
+
+      var options = [];
+      wins.forEach(function(doc){
+        if (usedMatch[doc.id]) return;
+        var m = doc.data();
+        options.push('<option value="' + esc(doc.id) + '">Win vs ' + esc(m.opponent || m.opponentGamertag || 'opponent') + (m.game ? ' · ' + esc(m.game) : '') + '</option>');
+      });
+      if (!options.length) { box.innerHTML = '<p class="vlh-note">Every win you have already has a highlight. Win another match to upload more.</p>'; return; }
+
+      box.innerHTML =
+        '<form class="vlh-form" id="vlhForm">' +
+          '<label for="vlhMatch">Match (one of your confirmed wins)</label>' +
+          '<select id="vlhMatch" name="matchId">' + options.join('') + '</select>' +
+          '<label for="vlhGame">Game</label>' +
+          '<select id="vlhGame" name="game">' + GAMES.map(function(g){ return '<option>' + esc(g) + '</option>'; }).join('') + '</select>' +
+          '<label for="vlhTitle">Title</label>' +
+          '<input id="vlhTitle" name="clipTitle" maxlength="80" required placeholder="e.g. Last-minute winner">' +
+          '<label for="vlhFile">Video (up to ' + MAX_SECONDS + ' seconds, 15 MB)</label>' +
+          '<input id="vlhFile" name="file" type="file" accept="video/mp4,video/quicktime,video/webm" required>' +
+          '<div class="vlh-note" id="vlhCheck" hidden></div>' +
+          '<button type="submit" class="vlh-primary" id="vlhSubmit">Upload highlight</button>' +
+        '</form>';
+      wireForm();
+    } catch (err) {
+      box.innerHTML = '<p class="vlh-note vlh-error">Could not load your wins: ' + esc(err.message) + '</p>';
+    }
+  }
+
+  function wireForm(){
+    var form = $('vlhForm'), check = $('vlhCheck');
+    form.elements.file.addEventListener('change', function(){
+      var f = form.elements.file.files[0];
+      durationOk = false;
+      if (!f) { note(check, ''); return; }
+      if (f.size > MAX_BYTES) { note(check, 'That video is over 15 MB. Shorten it or lower the quality, then try again.', 'error'); return; }
+      var url = URL.createObjectURL(f);
+      var probe = document.createElement('video');
+      probe.preload = 'metadata';
+      probe.onloadedmetadata = function(){
+        URL.revokeObjectURL(url);
+        if (probe.duration > MAX_SECONDS + 0.5) { note(check, 'That video is ' + Math.round(probe.duration) + ' seconds. The limit is ' + MAX_SECONDS + ' seconds.', 'error'); return; }
+        durationOk = true;
+        note(check, 'Ready: ' + Math.round(probe.duration) + ' seconds.', 'ok');
+      };
+      probe.onerror = function(){ URL.revokeObjectURL(url); note(check, 'Could not read this video. Try an MP4 file.', 'error'); };
+      probe.src = url;
+    });
+
+    form.addEventListener('submit', async function(e){
+      e.preventDefault();
+      var f = form.elements.file.files[0];
+      if (!f || !durationOk) { note(check, 'Choose a video that is ' + MAX_SECONDS + ' seconds or less.', 'error'); return; }
+      var btn = $('vlhSubmit');
+      btn.disabled = true;
+      note(check, 'Uploading… keep the app open until this finishes.', '');
+      try {
+        var fd = new FormData();
+        fd.append('idToken', await currentUser.getIdToken());
+        fd.append('matchId', form.elements.matchId.value);
+        fd.append('game', form.elements.game.value);
+        fd.append('title', form.elements.clipTitle.value.trim());
+        fd.append('file', f);
+        var res = await fetch('/api/highlight-upload', { method: 'POST', body: fd });
+        var data = await res.json().catch(function(){ return {}; });
+        if (!res.ok) throw new Error(data.error || 'Upload failed. Please try again.');
+        note(check, 'Uploaded. An admin will review it before it goes live.', 'ok');
+        setTimeout(loadUpload, 800);
+      } catch (err) {
+        note(check, err.message, 'error');
+        btn.disabled = false;
+      }
+    });
+  }
+
+  /* ---------- admin review ---------- */
+  async function loadReview(){
+    var box = $('vlhReview');
+    if (!isAdmin) { box.innerHTML = '<p class="vlh-muted">Only admins can review highlights.</p>'; return; }
+    box.innerHTML = '<p class="vlh-muted">Loading…</p>';
+    try {
+      var pend = await db.collection('highlights').where('status', '==', 'pending').limit(50).get();
+      var live = await db.collection('highlights').where('status', '==', 'approved').limit(100).get();
+      var P = [], L = [];
+      pend.forEach(function(doc){ P.push({ id: doc.id, d: doc.data() }); });
+      live.forEach(function(doc){ L.push({ id: doc.id, d: doc.data() }); });
+      P.sort(function(a, b){ return (b.d.reported ? 1 : 0) - (a.d.reported ? 1 : 0) || tsMs(a.d.createdAt) - tsMs(b.d.createdAt); });
+      L.sort(function(a, b){ return tsMs(b.d.approvedAt) - tsMs(a.d.approvedAt); });
+      box.innerHTML =
+        '<h3 class="vlh-h">Waiting for approval (' + P.length + ')</h3>' +
+        (P.length ? '<div class="vlh-grid">' + P.map(function(r){ return cardHTML(r.id, r.d, 'pending'); }).join('') + '</div>' : '<p class="vlh-muted">Nothing to review.</p>') +
+        '<h3 class="vlh-h">Live clips (' + L.length + ')</h3>' +
+        (L.length ? '<div class="vlh-grid">' + L.map(function(r){ return cardHTML(r.id, r.d, 'live'); }).join('') + '</div>' : '<p class="vlh-muted">No live clips yet.</p>');
+    } catch (err) {
+      box.innerHTML = '<p class="vlh-note vlh-error">Could not load the queue: ' + esc(err.message) + '</p>';
+    }
+  }
+
+  async function review(btn){
+    var action = btn.getAttribute('data-act');
+    var id = btn.getAttribute('data-id');
+    if (action === 'remove' && !confirm('Remove this clip? The uploader gets a strike.')) return;
+    if (action === 'reject' && !confirm('Reject this clip? It will be deleted, with no strike.')) return;
+    btn.disabled = true;
+    try {
+      await apiPost('/api/highlight-review', { id: id, action: action });
+      loadReview();
+    } catch (err) {
+      btn.disabled = false;
+      alert(err.message);
+    }
+  }
+})();
+</script>
 </body>
 </html>
