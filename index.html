@@ -15517,6 +15517,18 @@ function vlMountChallengeSchedule(challengeId){
   .vlh-card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;min-width:0;
     display:flex;flex-direction:column}
   .vlh-card video{display:block;width:100%;aspect-ratio:4/5;object-fit:contain;background:#000}
+  .vlh-thumb{position:relative;display:block;width:100%;aspect-ratio:4/5;padding:0;border:0;background:#000;cursor:pointer;overflow:hidden;min-width:0}
+  .vlh-thumb video{position:absolute;inset:0;width:100%;height:100%;aspect-ratio:auto;pointer-events:none}
+  .vlh-play{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:52px;height:52px;border-radius:50%;background:rgba(0,0,0,.55);border:2px solid rgba(255,255,255,.9);color:#fff;display:flex;align-items:center;justify-content:center;pointer-events:none}
+  .vlh-thumb:focus-visible{outline:2px solid #34E6D8;outline-offset:-2px}
+  #vlhWatch{position:fixed;inset:0;z-index:100002;background:rgba(0,0,0,.92);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:max(16px,env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) max(16px,env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));opacity:0;transition:opacity .2s ease;}
+  #vlhWatch.show{opacity:1;}
+  .vlh-watch-top{width:100%;max-width:720px;display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px;color:#fff;min-width:0;}
+  .vlh-watch-title{font:600 15px/1.3 'Space Grotesk',Inter,sans-serif;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;}
+  .vlh-watch-close{flex:none;width:40px;height:40px;border-radius:50%;border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.12);color:#fff;font-size:22px;line-height:1;cursor:pointer;}
+  .vlh-watch-box{width:100%;max-width:720px;background:#000;border-radius:14px;overflow:hidden;}
+  .vlh-watch-box video{display:block;width:100%;max-height:78vh;aspect-ratio:auto;object-fit:contain;background:#000;}
+  .vlh-watch-sub{width:100%;max-width:720px;margin:10px 0 0;color:#B8C2CF;font-size:13px;line-height:1.4;overflow-wrap:anywhere;}
   .vlh-meta{padding:8px 10px 0;min-width:0}
   .vlh-card-title{margin:0;font:600 13.5px 'Space Grotesk',sans-serif;overflow-wrap:anywhere;line-height:1.3}
   .vlh-sub{margin:2px 0 0;color:var(--muted);font-size:11.5px;overflow-wrap:anywhere;line-height:1.35}
@@ -15710,9 +15722,50 @@ function vlMountChallengeSchedule(challengeId){
     if (shareBtn) { shareClip(shareBtn.getAttribute('data-share')); return; }
     var chip = t.closest('[data-game-filter]');
     if (chip) { feedGame = chip.getAttribute('data-game-filter'); renderFeed(); return; }
+    var watchBtn = t.closest('[data-watch]');
+    if (watchBtn) { vlhOpenWatch(watchBtn); return; }
     var act = t.closest('[data-act]');
     if (act) { await review(act); return; }
   });
+
+  /* ---------- full-screen player for one clip ---------- */
+  var vlhWatchEl = null;
+  function vlhOnWatchKey(e){ if(e.key === 'Escape') vlhCloseWatch(); }
+  function vlhOpenWatch(btn){
+    vlhCloseWatch();
+    var card = btn.closest('.vlh-card');
+    var title = card ? (card.querySelector('.vlh-card-title') || {}).textContent || '' : '';
+    var sub = card ? (card.querySelector('.vlh-sub') || {}).textContent || '' : '';
+    var id = btn.getAttribute('data-watch');
+    var el = document.createElement('div');
+    el.id = 'vlhWatch';
+    el.setAttribute('role', 'dialog');
+    el.setAttribute('aria-modal', 'true');
+    el.innerHTML = '<div class="vlh-watch-top"><div class="vlh-watch-title"></div>' +
+      '<button type="button" class="vlh-watch-close" aria-label="Close player" data-vl-nobusy>&times;</button></div>' +
+      '<div class="vlh-watch-box"><video controls playsinline preload="auto"></video></div>' +
+      '<p class="vlh-watch-sub"></p>';
+    el.querySelector('.vlh-watch-title').textContent = title;
+    el.querySelector('.vlh-watch-sub').textContent = sub;
+    var v = el.querySelector('video');
+    v.src = '/api/highlight-video?id=' + encodeURIComponent(id);
+    el.querySelector('.vlh-watch-close').onclick = vlhCloseWatch;
+    el.addEventListener('click', function(e){ if(e.target === el) vlhCloseWatch(); });
+    document.addEventListener('keydown', vlhOnWatchKey);
+    document.body.appendChild(el);
+    vlhWatchEl = el;
+    requestAnimationFrame(function(){ el.classList.add('show'); });
+    try { var p = v.play(); if(p && p.catch) p.catch(function(){}); } catch(e){}
+  }
+  function vlhCloseWatch(){
+    if(!vlhWatchEl) return;
+    var el = vlhWatchEl;
+    vlhWatchEl = null;
+    document.removeEventListener('keydown', vlhOnWatchKey);
+    var v = el.querySelector('video');
+    try { v.pause(); v.removeAttribute('src'); v.load(); } catch(e){}
+    el.remove();
+  }
 
   /* ---------- cards ---------- */
   function cardHTML(id, d, mode){
@@ -15735,7 +15788,10 @@ function vlMountChallengeSchedule(challengeId){
       acts = '<button type="button" class="ghost vlh-small vlh-danger" data-act="remove" data-id="' + esc(id) + '">Remove and give a strike</button>';
     }
     return '<article class="vlh-card">' +
-      '<video controls playsinline preload="metadata" src="' + esc(src) + '"></video>' +
+      '<button type="button" class="vlh-thumb" data-watch="' + esc(id) + '" aria-label="Watch ' + esc(d.title) + '">' +
+        '<video playsinline muted preload="metadata" src="' + esc(src) + '"></video>' +
+        '<span class="vlh-play" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></span>' +
+      '</button>' +
       '<div class="vlh-meta">' +
         '<h3 class="vlh-card-title">' + esc(d.title) + '</h3>' +
         '<p class="vlh-sub">' + esc(d.gamertag) + ' · ' + esc(d.game) + (date ? ' · ' + esc(date) : '') + '</p>' +
