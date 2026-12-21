@@ -929,6 +929,34 @@ html.play-mode [data-money]{display:none !important;}
   .splash-dots i:nth-child(2){animation-delay:.15s;}
   .splash-dots i:nth-child(3){animation-delay:.3s;}
   .splash-intro{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#0B0F14;opacity:0;transition:opacity 3s ease;}
+  .intro-stage{position:absolute;inset:0;overflow:hidden;background:radial-gradient(120% 70% at 50% 0%,#12202c 0%,#0B0F14 60%),#0B0F14;color:#F4F7FB;font-family:'Inter',system-ui,sans-serif;}
+  .intro-glow{position:absolute;left:50%;top:40%;width:460px;height:460px;transform:translate(-50%,-50%);background:radial-gradient(circle,rgba(200,255,61,.16),transparent 65%);pointer-events:none;}
+  .intro-scene{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:max(24px,env(safe-area-inset-top,0px)) 24px max(24px,env(safe-area-inset-bottom,0px));opacity:0;animation:scene-fade var(--len) ease-in-out var(--at) both;}
+  .intro-scene.s1{--at:0s;--len:2.5s;}
+  .intro-scene.s2{--at:2.5s;--len:5s;}
+  .intro-scene.s3{--at:7.5s;--len:2.5s;}
+  .intro-scene.s4{--at:10s;--len:2.5s;}
+  .intro-scene.s5{--at:12.5s;--len:2.5s;animation-name:scene-hold;}
+  .intro-logo{width:112px;height:112px;border-radius:24px;box-shadow:0 0 44px rgba(200,255,61,.35);}
+  .intro-title{margin-top:18px;font:700 clamp(26px,8vw,40px)/1.1 'Space Grotesk',Inter,sans-serif;letter-spacing:.08em;}
+  .intro-title em,.intro-tag em{font-style:normal;color:#C8FF3D;}
+  .intro-cards{display:flex;flex-direction:column;gap:12px;width:100%;max-width:340px;}
+  .intro-card{background:rgba(18,26,36,.9);border:1px solid #243041;border-radius:16px;padding:16px 18px;text-align:left;opacity:0;animation:card-in .6s ease both;}
+  .intro-card b{display:block;font:700 17px/1.2 'Space Grotesk',Inter,sans-serif;color:#C8FF3D;margin-bottom:4px;}
+  .intro-card span{color:#A9B5C4;font-size:14px;line-height:1.45;}
+  .intro-line{font:600 clamp(20px,6vw,28px)/1.3 'Space Grotesk',Inter,sans-serif;max-width:320px;opacity:0;animation:card-in .6s ease both;}
+  .intro-line.sub{color:#34E6D8;margin-top:8px;}
+  .intro-tag{font:700 clamp(36px,11vw,58px)/1.05 'Space Grotesk',Inter,sans-serif;letter-spacing:-.01em;}
+  .intro-sub{margin-top:10px;color:#A9B5C4;font-size:15px;}
+  .intro-url{margin-top:6px;font:600 18px/1.2 'Space Grotesk',Inter,sans-serif;color:#34E6D8;letter-spacing:.02em;}
+  .intro-scene.s5 .intro-logo{width:76px;height:76px;border-radius:18px;}
+  @keyframes scene-fade{0%{opacity:0;transform:translateY(12px)}12%{opacity:1;transform:none}85%{opacity:1;transform:none}100%{opacity:0;transform:translateY(-10px)}}
+  @keyframes scene-hold{0%{opacity:0;transform:translateY(12px)}12%{opacity:1;transform:none}100%{opacity:1;transform:none}}
+  @keyframes card-in{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+  @media (prefers-reduced-motion:reduce){
+    .intro-scene:not(.s1){display:none;}
+    .intro-scene.s1,.intro-card,.intro-line{animation:none;opacity:1;}
+  }
   .splash-intro.on{opacity:1;}
   .splash-skip{position:absolute;top:calc(14px + var(--sat));right:16px;z-index:5;padding:8px 16px;border-radius:999px;border:1px solid rgba(255,255,255,0.45);background:rgba(10,16,24,0.45);color:#fff;font:600 13px 'Inter',system-ui,sans-serif;cursor:pointer;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);}
   .splash-tap{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:3;padding:14px 28px;border-radius:999px;border:1px solid rgba(255,255,255,0.55);background:rgba(10,16,24,0.55);color:#fff;font:700 16px 'Inter',system-ui,sans-serif;cursor:pointer;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);}
@@ -1214,17 +1242,33 @@ body.light-theme .card, body.light-theme .section-banner, body.light-theme .stat
      browser load), stays for a few seconds while the real page loads underneath, then
      fades out on its own. Sits on top of everything via a very high z-index. -->
 <div id="splashScreen" aria-live="polite" aria-busy="true" aria-label="Loading Vigileon League">
-  <video id="introA" class="splash-intro" playsinline preload="auto" aria-hidden="true"></video>
-  <video id="introB" class="splash-intro" playsinline preload="auto" aria-hidden="true"></video>
-  <button type="button" id="introSkip" class="splash-skip" style="display:none;">Skip</button>
-  <div id="introGate" class="splash-gate" role="button" tabindex="0" aria-label="Start the intro">
-    <div class="gate-glow" aria-hidden="true"></div>
-    <img class="gate-logo" src="/icon-192.png?v=2026-09-10" alt="">
-    <div class="gate-title">VIGILEON <em>LEAGUE</em></div>
-    <div class="gate-sub">Enter the arena</div>
-    <div class="gate-ring"><div class="gate-pulse" aria-hidden="true"></div><span>▶ START</span></div>
-    <div class="gate-hint">Tap anywhere to start with sound</div>
+  <div id="introStage" class="intro-stage" aria-hidden="true">
+    <div class="intro-glow"></div>
+    <div class="intro-scene s1">
+      <img class="intro-logo" src="/icon-512.png?v=2026-12-21" alt="">
+      <div class="intro-title">VIGILEON <em>LEAGUE</em></div>
+    </div>
+    <div class="intro-scene s2">
+      <div class="intro-cards">
+        <div class="intro-card" style="animation-delay:2.9s"><b>1v1 Challenges</b><span>Set your stake and pick your opponent. The winner takes the pot, minus a 10% fee.</span></div>
+        <div class="intro-card" style="animation-delay:3.9s"><b>Tournaments</b><span>Pay one entry fee, see the prizes up front, and climb the bracket.</span></div>
+        <div class="intro-card" style="animation-delay:4.9s"><b>Highlights</b><span>Share your best plays with the community.</span></div>
+      </div>
+    </div>
+    <div class="intro-scene s3">
+      <div class="intro-line" style="animation-delay:7.9s">Results are confirmed by both players.</div>
+      <div class="intro-line sub" style="animation-delay:8.6s">So every win counts.</div>
+    </div>
+    <div class="intro-scene s4">
+      <div class="intro-tag">Compete. Play. <em>Win.</em></div>
+    </div>
+    <div class="intro-scene s5">
+      <img class="intro-logo" src="/icon-512.png?v=2026-12-21" alt="">
+      <div class="intro-sub">Enter the arena</div>
+      <div class="intro-url">league.vigileongh.com</div>
+    </div>
   </div>
+  <button type="button" id="introSkip" class="splash-skip" style="display:none;">Skip</button>
   <img class="splash-cover" src="/splash.jpg?v=2026-12-09" alt="">
   <div class="splash-shade" aria-hidden="true"></div>
   <div class="splash-footer">
@@ -1235,148 +1279,28 @@ body.light-theme .card, body.light-theme .section-banner, body.light-theme .stat
 <style>@keyframes splashspin{ to { transform: rotate(360deg); } }</style>
 <script>
   (function(){
-    var SPLASH_MIN_MS = 2500; // brief branded splash — long enough to read, not blocking
-    var CLIPS = ['/intro-v7-1.mp4', '/intro-v8-2.mp4', '/intro-v7-3.mp4', '/intro-v8-4.mp4'];
-    var FADE_S = 3;           // the next clip fades in over the last 3 seconds of the current one
+    var SPLASH_MIN_MS = 2500; // brief branded splash: long enough to read, not blocking
+    var INTRO_MS = 15000;     // the animated intro runs about 15 seconds
     var shownAt = Date.now();
-    var loaded = false, introDone = true, safetyTimer = null;
+    var loaded = false, introDone = false, introTimer = null;
     var splash = document.getElementById('splashScreen');
-    var gate = document.getElementById('introGate');
     var skip = document.getElementById('introSkip');
-    var vids = [document.getElementById('introA'), document.getElementById('introB')];
+    var reduce = false;
+    try { reduce = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches); } catch(e) {}
 
-    // The starting clip changes every launch: launch 1 starts with clip 1, launch 2 with clip 2,
-    // launch 3 with clip 3, then it repeats. The other clips follow in turn.
-    var launchNo = 0;
-    try {
-      launchNo = parseInt(localStorage.getItem('vlIntroCount') || '0', 10) || 0;
-      localStorage.setItem('vlIntroCount', String(launchNo + 1));
-    } catch(e) {}
-    var order = CLIPS.map(function(_, k){ return CLIPS[(launchNo + k) % CLIPS.length]; });
-
-    var active = 0;      // which of the two video elements is showing
-    var clipNo = 0;      // which clip in "order" is showing
-    var crossing = false;
-    var soundListening = false;
-
-    if(vids[0] && vids[1] && splash){
-      introDone = false;
+    if(splash){
       splash.classList.add('has-intro');
-      skip.style.display = 'block';
-      skip.addEventListener('click', finishIntro);
-
-      vids[0].src = order[0];
-      vids[0].style.zIndex = 2;
-      vids[0].style.transition = 'opacity 0.6s ease';   // quick fade-in for the very first clip
-      vids[1].src = order[1];                            // preload the next clip now
-      vids[1].style.zIndex = 1;
-
-      vids.forEach(function(v, idx){
-        v.addEventListener('timeupdate', function(){
-          if(idx !== active || crossing || !isFinite(v.duration)) return;
-          if(clipNo + 1 < order.length && v.currentTime >= v.duration - FADE_S) crossTo();
-        });
-        v.addEventListener('ended', function(){
-          if(idx !== active) return;
-          nextOrFinish();
-        });
-        v.addEventListener('error', function(){
-          if(idx !== active) return;
-          nextOrFinish();
-        });
-      });
-
-      safetyTimer = setTimeout(finishIntro, 130000); // the whole intro never runs longer than this (four clips, about 95s with fades)
-      vids[0].classList.add('on');
-      play(vids[0]);
-    }
-
-    var gatePending = null, gateTimer = null;
-
-    // Play a clip. The very first clip shows the start screen if the phone blocks sound.
-    // Later clips never stop for a tap: if they are blocked, they play silently instead.
-    function play(v, isLaterClip){
-      try {
-        var p = v.play();
-        if(p && p.catch){
-          p.catch(function(){
-            if(isLaterClip){ v.muted = true; var q = v.play(); if(q && q.catch) q.catch(finishIntro); }
-            else { showGate(v); }
-          });
-        }
-      } catch(e) { if(isLaterClip) finishIntro(); else showGate(v); }
-    }
-
-    function showGate(v){
-      if(introDone) return;
-      if(!gate){ finishIntro(); return; }
-      gatePending = v;
-      gate.classList.add('show');
-      clearTimeout(gateTimer);
-      gateTimer = setTimeout(finishIntro, 25000); // never keep players waiting forever
-    }
-
-    function startFromGate(){
-      if(!gatePending) return;
-      var v = gatePending;
-      gatePending = null;
-      gate.classList.remove('show');
-      clearTimeout(gateTimer);
-      v.muted = false;   // this tap is the user gesture phones need to allow sound
-      // Unlock the second clip now, while the tap is still active, so it can start with sound later
-      // without another tap. It is paused straight away and starts again when its turn comes.
-      var other = vids[1 - active];
-      try {
-        other.muted = false;
-        var u = other.play();
-        if(u && u.then){ u.then(function(){ other.pause(); }, function(){}); }
-        else { other.pause(); }
-      } catch(e) {}
-      try {
-        var p = v.play();
-        if(p && p.catch) p.catch(finishIntro);
-      } catch(e) { finishIntro(); }
-    }
-
-    if(gate){
-      gate.addEventListener('click', startFromGate);
-      gate.addEventListener('keydown', function(e){ if(e.key === 'Enter' || e.key === ' ') startFromGate(); });
-    }
-
-    function crossTo(){
-      crossing = true;
-      var from = vids[active], to = vids[1 - active];
-      var nextIndex = clipNo + 1;
-      to.muted = from.muted;
-      to.currentTime = 0;
-      to.style.transition = 'opacity ' + FADE_S + 's ease';
-      to.style.zIndex = 2;          // the incoming clip sits on top
-      from.style.zIndex = 1;
-      play(to, true);
-      to.classList.add('on');       // fades in over the current clip
-      active = 1 - active;
-      clipNo = nextIndex;
-      setTimeout(function(){
-        from.pause();
-        from.classList.remove('on');
-        if(clipNo + 1 < order.length) from.src = order[clipNo + 1];  // load the clip after this one
-        crossing = false;
-      }, FADE_S * 1000);
-    }
-
-    function nextOrFinish(){
-      if(clipNo + 1 < order.length) crossTo();
-      else finishIntro();
+      if(skip){ skip.style.display = 'block'; skip.addEventListener('click', finishIntro); }
+      introTimer = setTimeout(finishIntro, reduce ? 2500 : INTRO_MS);
+    } else {
+      introDone = true;
     }
 
     function finishIntro(){
       if(introDone) return;
       introDone = true;
-      if(safetyTimer) clearTimeout(safetyTimer);
-      vids.forEach(function(v){ try { v.pause(); } catch(e) {} });
-      if(gate) gate.classList.remove('show');
+      clearTimeout(introTimer);
       if(skip) skip.style.display = 'none';
-      clearTimeout(gateTimer);
       maybeHide();
     }
 
@@ -1387,7 +1311,7 @@ body.light-theme .card, body.light-theme .section-banner, body.light-theme .stat
       loaded = false; // hide only once
       setTimeout(function(){
         splash.style.opacity = '0';
-        splash.setAttribute('aria-busy','false');
+        splash.setAttribute('aria-busy', 'false');
         setTimeout(function(){ splash.remove(); }, 500); // matches the CSS transition duration
       }, wait);
     }
@@ -1402,9 +1326,8 @@ body.light-theme .card, body.light-theme .section-banner, body.light-theme .stat
     } else {
       window.addEventListener('load', hideSplash);
     }
-    // Safety net: never let a slow asset (e.g. a stalled Firebase script) keep the splash
-    // on screen forever — force it away after 11s no matter what.
-    setTimeout(hideSplash, 11000);
+    // Safety net: never let a slow asset keep the splash on screen forever.
+    setTimeout(function(){ loaded = true; introDone = true; maybeHide(); }, 16000);
   })();
 </script>
 
@@ -15520,6 +15443,8 @@ function vlMountChallengeSchedule(challengeId){
   .vlh-thumb{position:relative;display:block;width:100%;aspect-ratio:4/5;padding:0;border:0;background:#000;cursor:pointer;overflow:hidden;min-width:0}
   .vlh-thumb video{position:absolute;inset:0;width:100%;height:100%;aspect-ratio:auto;pointer-events:none}
   .vlh-play{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:52px;height:52px;border-radius:50%;background:rgba(0,0,0,.55);border:2px solid rgba(255,255,255,.9);color:#fff;display:flex;align-items:center;justify-content:center;pointer-events:none}
+  .vlh-thumb-bg{position:absolute;inset:0;background:radial-gradient(120% 80% at 20% 10%,rgba(200,255,61,.16),transparent 60%),#0E151E;}
+  .vlh-thumb-game{position:absolute;left:10px;top:10px;font:600 11px/1 'Space Grotesk',sans-serif;letter-spacing:.06em;text-transform:uppercase;color:#B8C2CF;background:rgba(0,0,0,.45);padding:5px 8px;border-radius:999px;}
   .vlh-thumb:focus-visible{outline:2px solid #34E6D8;outline-offset:-2px}
   #vlhWatch{position:fixed;inset:0;z-index:100002;background:rgba(0,0,0,.92);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:max(16px,env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) max(16px,env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));opacity:0;transition:opacity .2s ease;}
   #vlhWatch.show{opacity:1;}
@@ -15729,14 +15654,22 @@ function vlMountChallengeSchedule(challengeId){
   });
 
   /* ---------- full-screen player for one clip ---------- */
-  var vlhWatchEl = null;
+  var vlhWatchEl = null, vlhWatchUrl = null, vlhPendingClip = null;
   function vlhOnWatchKey(e){ if(e.key === 'Escape') vlhCloseWatch(); }
-  function vlhOpenWatch(btn){
+  function vlhCloseWatch(){
+    if(!vlhWatchEl) return;
+    var el = vlhWatchEl;
+    vlhWatchEl = null;
+    document.removeEventListener('keydown', vlhOnWatchKey);
+    var v = el.querySelector('video');
+    try { v.pause(); v.removeAttribute('src'); v.load(); } catch(e){}
+    if(vlhWatchUrl){ try { URL.revokeObjectURL(vlhWatchUrl); } catch(e){} vlhWatchUrl = null; }
+    el.remove();
+  }
+  function vlhPlayClip(id, title, sub){
+    var user = currentUser || (typeof auth !== 'undefined' && auth ? auth.currentUser : null);
+    if(!user){ showAuthCard(); return; }
     vlhCloseWatch();
-    var card = btn.closest('.vlh-card');
-    var title = card ? (card.querySelector('.vlh-card-title') || {}).textContent || '' : '';
-    var sub = card ? (card.querySelector('.vlh-sub') || {}).textContent || '' : '';
-    var id = btn.getAttribute('data-watch');
     var el = document.createElement('div');
     el.id = 'vlhWatch';
     el.setAttribute('role', 'dialog');
@@ -15745,27 +15678,62 @@ function vlMountChallengeSchedule(challengeId){
       '<button type="button" class="vlh-watch-close" aria-label="Close player" data-vl-nobusy>&times;</button></div>' +
       '<div class="vlh-watch-box"><video controls playsinline preload="auto"></video></div>' +
       '<p class="vlh-watch-sub"></p>';
-    el.querySelector('.vlh-watch-title').textContent = title;
-    el.querySelector('.vlh-watch-sub').textContent = sub;
+    el.querySelector('.vlh-watch-title').textContent = title || 'Highlight';
+    var subEl = el.querySelector('.vlh-watch-sub');
+    subEl.textContent = 'Loading clip…';
     var v = el.querySelector('video');
-    v.src = '/api/highlight-video?id=' + encodeURIComponent(id);
     el.querySelector('.vlh-watch-close').onclick = vlhCloseWatch;
     el.addEventListener('click', function(e){ if(e.target === el) vlhCloseWatch(); });
     document.addEventListener('keydown', vlhOnWatchKey);
     document.body.appendChild(el);
     vlhWatchEl = el;
     requestAnimationFrame(function(){ el.classList.add('show'); });
-    try { var p = v.play(); if(p && p.catch) p.catch(function(){}); } catch(e){}
+    user.getIdToken().then(function(t){
+      return fetch('/api/highlight-video?id=' + encodeURIComponent(id), { headers: { 'Authorization': 'Bearer ' + t } });
+    }).then(function(r){
+      if(!r.ok) throw new Error(r.status === 401 ? 'Sign in to watch this highlight.' : 'This clip could not be loaded. Please try again.');
+      return r.blob();
+    }).then(function(blob){
+      if(vlhWatchEl !== el) return;
+      vlhWatchUrl = URL.createObjectURL(blob);
+      v.src = vlhWatchUrl;
+      subEl.textContent = sub || '';
+    }).catch(function(err){
+      if(vlhWatchEl !== el) return;
+      subEl.textContent = (err && err.message) || 'This clip could not be loaded.';
+    });
   }
-  function vlhCloseWatch(){
-    if(!vlhWatchEl) return;
-    var el = vlhWatchEl;
-    vlhWatchEl = null;
-    document.removeEventListener('keydown', vlhOnWatchKey);
-    var v = el.querySelector('video');
-    try { v.pause(); v.removeAttribute('src'); v.load(); } catch(e){}
-    el.remove();
+  function vlhOpenWatch(btn){
+    var card = btn.closest('.vlh-card');
+    var title = card ? ((card.querySelector('.vlh-card-title') || {}).textContent || '') : '';
+    var sub = card ? ((card.querySelector('.vlh-sub') || {}).textContent || '') : '';
+    vlhPlayClip(btn.getAttribute('data-watch'), title, sub);
   }
+  // Share links look like /#clip=<id>. Open the clip for signed-in players only.
+  function vlhLoadClipLink(id){
+    db.collection('highlights').doc(id).get().then(function(snap){
+      var d = snap.exists ? snap.data() : null;
+      if(!d || d.status !== 'approved'){ alert('This highlight is no longer available.'); return; }
+      vlhPlayClip(id, d.title || 'Highlight', (d.gamertag || '') + ' · ' + (d.game || ''));
+    }).catch(function(){ alert('Could not open this highlight. Please try again.'); });
+  }
+  function vlhReadClipHash(){
+    var m = /^#clip=([a-f0-9]{16,64})$/.exec(location.hash || '');
+    if(m) vlhPendingClip = m[1];
+  }
+  function vlhHandlePending(user){
+    if(!vlhPendingClip) return;
+    if(!user){ showAuthCard(); return; } // signed out: ask to sign in, keep the clip waiting
+    var id = vlhPendingClip;
+    vlhPendingClip = null;
+    vlhLoadClipLink(id);
+  }
+  window.addEventListener('hashchange', function(){
+    vlhReadClipHash();
+    if(currentUser) vlhHandlePending(currentUser);
+  });
+  vlhReadClipHash();
+  if(typeof auth !== 'undefined' && auth) auth.onAuthStateChanged(function(user){ vlhHandlePending(user); });
 
   /* ---------- cards ---------- */
   function cardHTML(id, d, mode){
@@ -15789,7 +15757,8 @@ function vlMountChallengeSchedule(challengeId){
     }
     return '<article class="vlh-card">' +
       '<button type="button" class="vlh-thumb" data-watch="' + esc(id) + '" aria-label="Watch ' + esc(d.title) + '">' +
-        '<video playsinline muted preload="metadata" src="' + esc(src) + '"></video>' +
+        '<span class="vlh-thumb-bg" aria-hidden="true"></span>' +
+        '<span class="vlh-thumb-game">' + esc(d.game || 'Highlight') + '</span>' +
         '<span class="vlh-play" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></span>' +
       '</button>' +
       '<div class="vlh-meta">' +
@@ -15837,7 +15806,7 @@ function vlMountChallengeSchedule(challengeId){
     var clip = null;
     feedRows.forEach(function(r){ if (r.id === id) clip = r.d; });
     if (!clip) return;
-    var url = location.origin + '/api/highlight-video?id=' + encodeURIComponent(id);
+    var url = location.origin + '/#clip=' + encodeURIComponent(id);
     var text = 'Watch "' + (clip.title || 'my highlight') + '" by ' + (clip.gamertag || 'a player') + ' on Vigileon League: ' + url;
     window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank', 'noopener');
   }
