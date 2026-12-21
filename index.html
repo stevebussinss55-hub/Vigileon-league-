@@ -930,7 +930,7 @@ html.play-mode [data-money]{display:none !important;}
   .splash-dots i:nth-child(3){animation-delay:.3s;}
   .splash-intro{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#0B0F14;opacity:0;transition:opacity 3s ease;}
   .intro-stage{position:absolute;inset:0;overflow:hidden;background:radial-gradient(90% 60% at 50% 42%,rgba(40,90,160,.35),transparent 70%),radial-gradient(120% 80% at 50% 110%,rgba(200,255,61,.08),transparent 60%),#05070B;color:#F4F7FB;font-family:'Inter',system-ui,sans-serif;}
-  .intro-glow{position:absolute;left:50%;top:40%;width:520px;height:520px;transform:translate(-50%,-50%);background:radial-gradient(circle,rgba(52,230,216,.22),transparent 65%);pointer-events:none;}
+  .intro-glow{position:absolute;left:50%;top:40%;width:520px;height:520px;transform:translate(-50%,-50%);background:radial-gradient(circle,rgba(52,230,216,.22),rgba(150,90,255,.14) 45%,transparent 68%);pointer-events:none;}
   .intro-bolts{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;}
   .bolt{fill:none;stroke:#7FF7EE;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:100;stroke-dashoffset:100;opacity:0;filter:drop-shadow(0 0 4px #34E6D8) drop-shadow(0 0 12px #34E6D8);animation:bolt 1.6s ease-out both;}
   .bolt.b1{animation-delay:.2s;}
@@ -968,7 +968,13 @@ html.play-mode [data-money]{display:none !important;}
   @keyframes scene-fade{0%{opacity:0;transform:translateY(12px) scale(.98)}12%{opacity:1;transform:none}85%{opacity:1;transform:none}100%{opacity:0;transform:translateY(-10px) scale(1.02)}}
   @keyframes scene-hold{0%{opacity:0;transform:translateY(12px)}12%{opacity:1;transform:none}100%{opacity:1;transform:none}}
   @keyframes card-in{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+  .intro-rays{position:absolute;left:50%;top:40%;width:200vmax;height:200vmax;transform:translate(-50%,-50%);background:repeating-conic-gradient(from 0deg,rgba(127,247,238,.16) 0deg 2.5deg,transparent 2.5deg 15deg);-webkit-mask-image:radial-gradient(circle,#000 0%,transparent 50%);mask-image:radial-gradient(circle,#000 0%,transparent 50%);pointer-events:none;animation:rays-spin 26s linear infinite;}
+  @keyframes rays-spin{to{transform:translate(-50%,-50%) rotate(360deg);}}
+  .intro-kicker{margin-top:26px;font:600 13px/1 'Space Grotesk',Inter,sans-serif;letter-spacing:.32em;text-transform:uppercase;color:#34E6D8;text-shadow:0 0 14px rgba(52,230,216,.6);opacity:0;animation:card-in .7s ease .2s both;}
+  .intro-card b .n{color:#34E6D8;margin-right:6px;}
   @media (prefers-reduced-motion:reduce){
+    .intro-rays{animation:none;}
+    .intro-kicker{animation:none;opacity:1;}
     .intro-scene:not(.s1){display:none;}
     .intro-scene.s1,.intro-card,.intro-line{animation:none;opacity:1;}
     .bolt,.intro-flash,.intro-sparks{display:none;}
@@ -1261,6 +1267,7 @@ body.light-theme .card, body.light-theme .section-banner, body.light-theme .stat
 <div id="splashScreen" aria-live="polite" aria-busy="true" aria-label="Loading Vigileon League">
   <div id="introStage" class="intro-stage" aria-hidden="true">
     <div class="intro-glow"></div>
+    <div class="intro-rays"></div>
     <svg class="intro-bolts" viewBox="0 0 400 800" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
       <path class="bolt b1" pathLength="100" d="M-10 180 L60 230 L30 290 L120 340 L90 400 L190 450"/>
       <path class="bolt b2" pathLength="100" d="M410 120 L330 190 L360 250 L280 300 L310 360 L220 420"/>
@@ -1270,25 +1277,26 @@ body.light-theme .card, body.light-theme .section-banner, body.light-theme .stat
     <div class="intro-sparks"><i style="left:49%;top:31%;--sd:0.99s"></i><i style="left:14%;top:21%;--sd:2.05s"></i><i style="left:20%;top:58%;--sd:1.46s"></i><i style="left:72%;top:39%;--sd:0.09s"></i><i style="left:63%;top:65%;--sd:0.17s"></i><i style="left:19%;top:82%;--sd:1.06s"></i><i style="left:80%;top:27%;--sd:2.37s"></i><i style="left:88%;top:86%;--sd:2.37s"></i><i style="left:81%;top:86%;--sd:0.99s"></i><i style="left:36%;top:17%;--sd:1.39s"></i><i style="left:25%;top:49%;--sd:1.05s"></i><i style="left:77%;top:27%;--sd:1.43s"></i><i style="left:79%;top:35%;--sd:0.26s"></i><i style="left:81%;top:36%;--sd:0.93s"></i></div>
     <div class="intro-scene s1">
       <img class="intro-logo" src="/icon-512.png?v=2026-12-21" alt="">
+      <div class="intro-kicker">Welcome to</div>
       <div class="intro-title">VIGILEON <em>LEAGUE</em></div>
     </div>
     <div class="intro-scene s2">
       <div class="intro-cards">
-        <div class="intro-card" style="animation-delay:2.9s"><b>1v1 Challenges</b><span>Set your stake and pick your opponent. The winner takes the pot, minus a 10% fee.</span></div>
-        <div class="intro-card" style="animation-delay:3.9s"><b>Tournaments</b><span>Pay one entry fee, see the prizes up front, and climb the bracket.</span></div>
-        <div class="intro-card" style="animation-delay:4.9s"><b>Highlights</b><span>Share your best plays with the community.</span></div>
+        <div class="intro-card" style="animation-delay:2.9s"><b><span class="n">1</span>Challenge or join</b><span>Challenge a player 1v1, or join a tournament.</span></div>
+        <div class="intro-card" style="animation-delay:3.9s"><b><span class="n">2</span>Play and confirm</b><span>Play your match. Both players confirm the result, so every win counts.</span></div>
+        <div class="intro-card" style="animation-delay:4.9s"><b><span class="n">3</span>Win and get paid</b><span>The winner takes the pot, minus a 10% fee.</span></div>
       </div>
     </div>
     <div class="intro-scene s3">
-      <div class="intro-line" style="animation-delay:7.9s">Results are confirmed by both players.</div>
-      <div class="intro-line sub" style="animation-delay:8.6s">So every win counts.</div>
+      <div class="intro-line" style="animation-delay:7.9s">Fair play, built in.</div>
+      <div class="intro-line sub" style="animation-delay:8.6s">Payments are secured by Paystack.</div>
     </div>
     <div class="intro-scene s4">
       <div class="intro-tag">Compete. Play. <em>Win.</em></div>
     </div>
     <div class="intro-scene s5">
       <img class="intro-logo" src="/icon-512.png?v=2026-12-21" alt="">
-      <div class="intro-sub">Enter the arena</div>
+      <div class="intro-sub">Welcome, player. Enter the arena.</div>
       <div class="intro-url">league.vigileongh.com</div>
     </div>
   </div>
