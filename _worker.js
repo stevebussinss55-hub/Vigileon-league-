@@ -1114,6 +1114,12 @@ async function handleHighlightVideo({ request, env }) {
     return new Response('Not found', { status: 404 });
   try {
     const sa = parseServiceAccount(env.FIREBASE_SERVICE_ACCOUNT_JSON);
+    // Only signed-in players can watch. The site sends its Firebase ID token in the Authorization header.
+    const authHeader = request.headers.get('Authorization') || '';
+    const idToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : '';
+    if (!idToken) return new Response('Sign in to watch this highlight.', { status: 401 });
+    try { await verifyIdToken(idToken, sa.project_id); }
+    catch (e) { return new Response('Sign in to watch this highlight.', { status: 401 }); }
     const token = await getAccessToken(sa);
     const base = firestoreBase(sa);
     const h = await getDocObj(base, token, `highlights/${id}`);
@@ -1124,7 +1130,7 @@ async function handleHighlightVideo({ request, env }) {
     const headers = new Headers();
     obj.writeHttpMetadata(headers);
     headers.set('accept-ranges', 'bytes');
-    headers.set('cache-control', 'public, max-age=300');
+    headers.set('cache-control', 'private, max-age=300');
     if (obj.httpEtag) headers.set('etag', obj.httpEtag);
     if (obj.range) {
       const size = obj.size, r = obj.range;

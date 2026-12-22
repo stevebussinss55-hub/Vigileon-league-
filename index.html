@@ -1320,11 +1320,16 @@ body.light-theme .card, body.light-theme .section-banner, body.light-theme .stat
     var reduce = false;
     try { reduce = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches); } catch(e) {}
 
-    if(splash){
+    // A shared clip link (/#clip=...) goes straight to the player: no intro in front of it.
+    var clipLink = /^#clip=/.test(location.hash || '');
+    if(splash && !clipLink){
       splash.classList.add('has-intro');
       if(skip){ skip.style.display = 'block'; skip.addEventListener('click', finishIntro); }
       introTimer = setTimeout(finishIntro, reduce ? 2500 : INTRO_MS);
     } else {
+      var stage = document.getElementById('introStage');
+      if(stage) stage.remove();
+      if(skip) skip.remove();
       introDone = true;
     }
 
@@ -7586,6 +7591,27 @@ function dupeNote(id){
 
 let currentGameFilter = 'all';
 
+// AutoProof switches. Both games stay off until an official, approved match-data integration exists.
+const AUTOPROOF_FLAGS = { codm: false, efootball: false };
+
+// Every admin decision leaves a record in matchAudit (admins can read it; nobody can edit or delete it).
+async function writeMatchAudit(matchId, decision, matchData, playerUid){
+  try{
+    await db.collection('matchAudit').add({
+      matchId: matchId,
+      decision: decision,
+      game: matchData.game || '',
+      playerUid: playerUid || '',
+      opponent: matchData.opponent || '',
+      challengeId: matchData.challengeId || null,
+      tournamentId: matchData.tournamentId || null,
+      reviewedBy: currentUser ? currentUser.email : null,
+      verificationProvider: 'manual',
+      at: firebase.firestore.FieldValue.serverTimestamp()
+    });
+  }catch(err){ console.log('Audit log (non-blocking):', err); }
+}
+
 async function reviewMatch(matchId, decision, userId, result){
   const matchSnap = await db.collection('matches').doc(matchId).get();
   const matchData = matchSnap.data() || {};
@@ -7718,6 +7744,7 @@ async function reviewMatch(matchId, decision, userId, result){
   if(decision === 'confirmed' && matchData.tournamentId && !matchData.challengeId){
     await advanceBracketFromMatch(matchData);
   }
+  await writeMatchAudit(matchId, decision, matchData, userId);
   loadAdminQueue();
   loadLeaderboard();
   loadActivityFeed();
