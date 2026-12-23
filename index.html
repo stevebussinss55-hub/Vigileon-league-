@@ -2600,6 +2600,14 @@ body.light-theme .card, body.light-theme .section-banner, body.light-theme .stat
       <label>Bio <span style="color:var(--muted);font-weight:400;">(shown on your player profile)</span></label>
       <textarea id="bioInput" rows="3" maxlength="200" placeholder="Say something about yourself, your favorite games, playstyle…" style="width:100%;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:12px;color:var(--text);font-size:14px;font-family:'Inter',sans-serif;box-sizing:border-box;resize:vertical;"></textarea>
       <div id="bioCharCount" style="font-size:11px;color:var(--muted);margin-top:4px;text-align:right;">0/200</div>
+      <div id="setPasswordCard" class="card" style="display:none;margin:12px 0;padding:14px;">
+        <b>Set a password</b>
+        <p class="subtitle" style="margin:6px 0 10px;">You joined with Google. Add a password so you can also sign in with your email and a password.</p>
+        <input type="password" id="newPasswordInput" placeholder="New password (at least 6 characters)" autocomplete="new-password" style="width:100%;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:12px;color:var(--text);font-size:14px;box-sizing:border-box;margin-bottom:8px;">
+        <input type="password" id="newPasswordConfirmInput" placeholder="Re-enter the password" autocomplete="new-password" style="width:100%;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:12px;color:var(--text);font-size:14px;box-sizing:border-box;">
+        <button class="ghost" id="setPasswordBtn" style="margin-top:10px;">Save password</button>
+        <div class="msg" id="setPasswordMsg"></div>
+      </div>
       <button class="ghost" id="saveProfileCustomizationBtn" style="margin-top:10px;">Save profile</button>
       <div class="msg" id="profileCustomizationMsg"></div>
       <div class="msg" id="avatarUploadMsg"></div>
@@ -2904,6 +2912,12 @@ body.light-theme .card, body.light-theme .section-banner, body.light-theme .stat
         <button class="reject" id="endSeasonBtn">End current season &amp; archive standings</button>
       </div>
       <div class="msg" id="seasonAdminMsg"></div>
+    </div>
+    <div class="card" style="margin-top:16px;">
+      <b>Remove duplicate reports</b>
+      <p class="subtitle" style="margin:6px 0 10px;">Finds pending results sent more than once for the same challenge or tournament match. The first report stays. The others are marked rejected and leave the queue. Each removal is written to the audit log.</p>
+      <button class="reject" id="cleanDupesBtn">Find and remove duplicates</button>
+      <div class="msg" id="cleanDupesMsg"></div>
     </div>
 
     <h2 style="margin-top:32px;">Anti-Cheat: High-Stake Verification</h2>
@@ -4285,7 +4299,7 @@ document.getElementById('authSubmitBtn').addEventListener('click', async ()=>{
     }
     closeAuthScreen();
   }catch(err){
-    msg.classList.add('show','error'); msg.textContent = friendlyAuthError(err);
+    msg.classList.add('show','error'); msg.textContent = await authErrorWithHint(err);
   }finally{
     setAuthBusy(false);
   }
@@ -4477,9 +4491,23 @@ document.getElementById('onboardingDismissBtn').addEventListener('click', ()=>{
   if(card) card.style.display = 'none';
 });
 
+// For a wrong-password style error, check whether this email only has a Google account.
+async function authErrorWithHint(err){
+  const base = friendlyAuthError(err);
+  if(!['auth/wrong-password','auth/invalid-credential','auth/user-not-found'].includes(err.code)) return base;
+  try{
+    const email = (document.getElementById('authEmail').value || '').trim();
+    const methods = email ? await auth.fetchSignInMethodsForEmail(email) : [];
+    if(methods.includes('google.com') && !methods.includes('password')){
+      return 'This account was made with Google. Sign in with Google, then set a password in your profile.';
+    }
+  }catch(e){ /* fall through to the normal message */ }
+  return base;
+}
+
 function friendlyAuthError(err){
   const map = {
-    'auth/email-already-in-use':'That email already has an account — try signing in instead.',
+    'auth/email-already-in-use':'That email already has an account. If you joined with Google, sign in with Google, then set a password in your profile.',
     'auth/invalid-email':'That email address does not look right.',
     'auth/weak-password':'Password should be at least 6 characters.',
     'auth/wrong-password':'Incorrect password.',
@@ -5485,8 +5513,16 @@ async function loadConfirmations(){
     .where('opponentConfirmed','==','pending')
     .get();
 
-  const docs = [];
+  let docs = [];
   snap.forEach(doc=> docs.push({id: doc.id, data: doc.data()}));
+  // Repeat reports for the same match show once (the first one kept).
+  const seenConfirmKey = new Set();
+  docs = docs.filter(d=>{
+    const k = reportKey(d.data) || (d.data.userId + '|' + d.data.opponentUserId + '|' + d.data.game);
+    if(seenConfirmKey.has(k)) return false;
+    seenConfirmKey.add(k);
+    return true;
+  });
 
   loading.style.display = 'none';
   badge.style.display = docs.length > 0 ? 'inline-block' : 'none';
@@ -16110,6 +16146,109 @@ function vlMountChallengeSchedule(challengeId){
     obs.observe(b, { attributes: true, attributeFilter: ['disabled'] });
     setTimeout(function(){ obs.disconnect(); b.classList.remove('vl-working'); }, 20000);
   }, true);
+})();
+</script>
+<script id="vl-account-fixes-js">
+(function(){
+  function providersOf(u){ return u ? (u.providerData || []).map(function(p){ return p.providerId; }) : []; }
+  function refreshSetPasswordCard(){
+    var card = document.getElementById('setPasswordCard');
+    if(!card) return;
+    var u = (typeof auth !== 'undefined' && auth) ? auth.currentUser : null;
+    var p = providersOf(u);
+    card.style.display = (u && p.length && p.indexOf('password') === -1) ? 'block' : 'none';
+  }
+  if(typeof auth !== 'undefined' && auth) auth.onAuthStateChanged(function(){ refreshSetPasswordCard(); });
+
+  var setBtn = document.getElementById('setPasswordBtn');
+  if(setBtn) setBtn.addEventListener('click', async function(){
+    var msg = document.getElementById('setPasswordMsg');
+    msg.className = 'msg'; msg.textContent = '';
+    var pw = document.getElementById('newPasswordInput').value;
+    var pw2 = document.getElementById('newPasswordConfirmInput').value;
+    var u = auth.currentUser;
+    if(!u || !u.email){ msg.classList.add('show','error'); msg.textContent = 'Sign in first.'; return; }
+    if(pw.length < 6){ msg.classList.add('show','error'); msg.textContent = 'Password should be at least 6 characters.'; return; }
+    if(pw !== pw2){ msg.classList.add('show','error'); msg.textContent = 'The two passwords do not match.'; return; }
+    var label = setBtn.textContent;
+    setBtn.disabled = true; setBtn.textContent = 'Saving…';
+    try{
+      await u.linkWithCredential(firebase.auth.EmailAuthProvider.credential(u.email, pw));
+      document.getElementById('newPasswordInput').value = '';
+      document.getElementById('newPasswordConfirmInput').value = '';
+      msg.classList.add('show','success');
+      msg.textContent = 'Password saved. You can now sign in with your email and this password.';
+      refreshSetPasswordCard();
+    }catch(err){
+      msg.classList.add('show','error');
+      if(err.code === 'auth/requires-recent-login'){
+        msg.textContent = 'For security, sign out, sign in with Google again, then set your password.';
+      } else if(err.code === 'auth/credential-already-in-use' || err.code === 'auth/email-already-in-use'){
+        msg.textContent = 'This email is already linked to another account. Please contact support.';
+      } else {
+        msg.textContent = friendlyAuthError(err);
+      }
+    }finally{
+      setBtn.disabled = false; setBtn.textContent = label;
+    }
+  });
+
+  var cleanBtn = document.getElementById('cleanDupesBtn');
+  function tsMs(doc){ var c = doc.data().createdAt; return (c && c.toMillis) ? c.toMillis() : 0; }
+  if(cleanBtn) cleanBtn.addEventListener('click', async function(){
+    var msg = document.getElementById('cleanDupesMsg');
+    msg.className = 'msg'; msg.textContent = '';
+    if(!currentUser || !isAdmin){ msg.classList.add('show','error'); msg.textContent = 'Admins only.'; return; }
+    if(!(await vlConfirm('Remove duplicate pending reports? The first report for each match stays. The others are marked rejected and leave the queue.', { okText: 'Remove duplicates', danger: true }))) return;
+    var label = cleanBtn.textContent;
+    cleanBtn.disabled = true; cleanBtn.textContent = 'Working…';
+    try{
+      var pend = await db.collection('matches').where('status','==','pending').get();
+      var groups = {};
+      pend.forEach(function(doc){
+        var k = reportKey(doc.data());
+        if(!k) return;
+        (groups[k] = groups[k] || []).push(doc);
+      });
+      var removals = [];
+      Object.keys(groups).forEach(function(k){
+        var list = groups[k];
+        if(list.length < 2) return;
+        list.sort(function(a,b){ return tsMs(a) - tsMs(b); });
+        var keep = list[0];
+        list.slice(1).forEach(function(dup){ removals.push({ dup: dup, keep: keep }); });
+      });
+      for(var i = 0; i < removals.length; i += 200){
+        var batch = db.batch();
+        removals.slice(i, i + 200).forEach(function(r){
+          var d = r.dup.data();
+          batch.update(r.dup.ref, {
+            status: 'rejected',
+            rejectionReason: 'Duplicate report removed',
+            reviewedAt: firebase.firestore.FieldValue.serverTimestamp(),
+            reviewedBy: currentUser.email,
+            autoRejectedDuplicateOf: r.keep.id
+          });
+          batch.set(db.collection('matchAudit').doc(), {
+            matchId: r.dup.id, decision: 'rejected', game: d.game || '', playerUid: d.userId || '',
+            opponent: d.opponent || '', challengeId: d.challengeId || null, tournamentId: d.tournamentId || null,
+            reviewedBy: currentUser.email, verificationProvider: 'manual',
+            note: 'Duplicate report removed',
+            at: firebase.firestore.FieldValue.serverTimestamp()
+          });
+        });
+        await batch.commit();
+      }
+      msg.classList.add('show','success');
+      msg.textContent = 'Removed ' + removals.length + ' duplicate pending report' + (removals.length === 1 ? '' : 's') + '.';
+      if(typeof loadAdminQueue === 'function') loadAdminQueue();
+    }catch(err){
+      msg.classList.add('show','error');
+      msg.textContent = 'Could not finish: ' + ((err && err.message) || err) + '. Nothing else was changed.';
+    }finally{
+      cleanBtn.disabled = false; cleanBtn.textContent = label;
+    }
+  });
 })();
 </script>
 </body>
