@@ -6986,6 +6986,11 @@ async function markWithdrawalPaid(id){
   if(!(await vlConfirm('Confirm you have already sent this payment via Mobile Money?'))) return;
   const doc = await db.collection('withdrawalRequests').doc(id).get();
   const w = doc.data() || {};
+  // Same rule as Paystack: a tournament payout needs an admin-confirmed win in that tournament.
+  if(w.tournamentId && !(await vlHasConfirmedWin(w.userId, w.tournamentId))){
+    alert('This player has no admin-confirmed win in this tournament, so this payout cannot be marked as paid.');
+    return;
+  }
   await db.collection('withdrawalRequests').doc(id).update({status:'paid', paidAt: firebase.firestore.FieldValue.serverTimestamp(), payoutMethod: 'manual'});
   if(w.userId){
     notifyPlayer(w.userId, {
