@@ -623,6 +623,16 @@ async function handlePaystackTransfer({ request, env }) {
       }
     }
 
+    // Tournament payouts also need a real, admin-confirmed win in that tournament. A player who only
+    // joined, or was never paired, cannot be paid even if the amount looks right.
+    if (collection === 'withdrawalRequests' && reqData.tournamentId) {
+      const wins = await firestoreQuery(base, token, null, 'matches', [
+        DEL_EQ('userId', reqData.userId), DEL_EQ('tournamentId', reqData.tournamentId),
+        DEL_EQ('status', 'confirmed'), DEL_EQ('result', 'win')
+      ]);
+      if (!wins.length) return jsonRes({ error: 'This player has no admin-confirmed win in this tournament, so the payout is blocked.' }, 400);
+    }
+
     // Take the lock (fails if someone else changed the doc since we read it).
     const lock = await patchDoc(base, token, reqPath, { payoutLockAt: new Date() }, { updateTime: reqDoc.updateTime });
     if (isConflict(lock)) return jsonRes({ error: 'This payout is already being sent — wait a moment and refresh.' }, 409);

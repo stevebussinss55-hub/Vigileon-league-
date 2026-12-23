@@ -4818,6 +4818,29 @@ async function hashScreenshot(dataUrl){
   return Array.from(new Uint8Array(digest)).map(b=> b.toString(16).padStart(2,'0')).join('');
 }
 
+/* ---------------- TOURNAMENT PAIRING + WIN CHECKS ----------------
+   A tournament match can only be reported against the opponent the bracket actually pairs you
+   with, and a payout needs at least one admin-confirmed win in that tournament. */
+const MATCH_CONFIRM_WINDOW_HOURS = 48; // how long the opponent has to confirm or dispute a result
+function vlMyBracketOpponent(t, uid){
+  if(!t || !t.bracket || !t.bracket.rounds || !uid) return null;
+  for(const round of t.bracket.rounds){
+    for(const m of (round.matches || [])){
+      if(m.winner || !m.p1 || !m.p2 || m.p1.isBye || m.p2.isBye) continue;
+      if(m.p1.uid === uid) return m.p2;
+      if(m.p2.uid === uid) return m.p1;
+    }
+  }
+  return null;
+}
+async function vlHasConfirmedWin(uid, tournamentId){
+  if(!uid || !tournamentId) return false;
+  const snap = await db.collection('matches')
+    .where('userId','==',uid).where('tournamentId','==',tournamentId)
+    .where('status','==','confirmed').where('result','==','win').limit(1).get();
+  return !snap.empty;
+}
+
 /* ---------------- REPORT MATCH SUBMIT ---------------- */
 document.getElementById('reportForm').addEventListener('submit', async (e)=>{
   e.preventDefault();
@@ -4869,7 +4892,20 @@ document.getElementById('reportForm').addEventListener('submit', async (e)=>{
     let opponentConfirmed = 'unregistered'; // 'unregistered' | 'pending' | true | false
     let cData = null;
 
-    if(challengeIdVal){
+    if(tournamentIdVal && !challengeIdVal){
+      // The opponent for a bracket match is whoever the bracket pairs you with, never a typed name.
+      const slot = vlMyBracketOpponent(tData, currentUser.uid);
+      if(!slot){
+        msg.classList.add('show','error');
+        msg.textContent = 'The bracket does not pair you with an opponent in this tournament yet, so you cannot report a result for it.';
+        btn.disabled = false; btn.textContent = 'Submit for review';
+        loadTournaments();
+        return;
+      }
+      opponentUserId = slot.uid;
+      opponentVal = slot.name;
+      opponentConfirmed = 'pending';
+    } else if(challengeIdVal){
       // The opponent for a challenge is already known — re-fetch fresh so we never trust stale cached data with real money on the line
       const cDoc = await db.collection('challenges').doc(challengeIdVal).get();
       cData = cDoc.exists ? cDoc.data() : null;
@@ -4978,11 +5014,14 @@ document.getElementById('reportForm').addEventListener('submit', async (e)=>{
       createdAt: firebase.firestore.FieldValue.serverTimestamp()
     });
     sendPushNotification({ target: 'admin', title: 'New match result to review', body: currentUser.email + ' submitted a ' + gameVal + ' result', url: '/#confirm' });
+    if(opponentUserId && opponentConfirmed === 'pending'){
+      notifyPlayer(opponentUserId, { type: 'match_confirm_request', title: 'Confirm your match result', body: 'Your opponent reported a result for your ' + gameVal + ' match. Confirm or dispute it within 48 hours.', url: '/#confirm' });
+    }
     msg.classList.add('show','ok');
     msg.textContent = challengeIdVal
       ? 'Submitted! Your opponent will be asked to confirm this result, then the admin reviews it and the pot gets settled.'
       : (opponentConfirmed === 'pending'
-        ? 'Submitted! Your opponent will be asked to confirm this result before the admin reviews it.'
+        ? 'Submitted! Your opponent has 48 hours to confirm or dispute this result. If they do not respond, the admin reviews it anyway.'
         : 'Submitted! An admin will review it shortly.');
     document.getElementById('reportForm').reset();
     toggleOtherGameInput(document.getElementById('rGame'));
@@ -6774,13 +6813,20 @@ async function loadWithdrawalTournamentOptions(){
     select.innerHTML = '<option value="">Join a tournament first</option>';
     return;
   }
+  let eligible = 0;
   for(const id of ids){
+    // Only tournaments where this player has an admin-confirmed win can be paid out.
+    if(!(await vlHasConfirmedWin(currentUser.uid, id))) continue;
     const tDoc = await db.collection('tournaments').doc(id).get();
     const name = tDoc.exists ? tDoc.data().name : 'Tournament';
     const opt = document.createElement('option');
     opt.value = id;
     opt.textContent = name;
     select.appendChild(opt);
+    eligible++;
+  }
+  if(eligible === 0){
+    select.innerHTML = '<option value="">No confirmed wins yet</option>';
   }
 }
 
@@ -6807,6 +6853,12 @@ document.getElementById('wdSubmitBtn').addEventListener('click', async ()=>{
       return;
     }
 
+    if(!(await vlHasConfirmedWin(currentUser.uid, tournamentId))){
+      msg.classList.add('show','error');
+      msg.textContent = 'You need at least one admin-confirmed win in this tournament before you can request a payout.';
+      return;
+    }
+
     const userDoc = await db.collection('users').doc(currentUser.uid).get();
     const gamertag = (userDoc.exists && userDoc.data().gamertag) || '';
 
@@ -6818,7 +6870,8 @@ document.getElementById('wdSubmitBtn').addEventListener('click', async ()=>{
     let amountGHS = null;
     try{
       const standings = await getTournamentStandingsRows(tournamentId);
-      const rankIndex = standings.findIndex(r=> r.uid === currentUser.uid);
+      const winners = standings.filter(r=> r.wins > 0); // unplayed entrants are never ranked for a prize
+      const rankIndex = winners.findIndex(r=> r.uid === currentUser.uid);
       if(rankIndex === 0 && t.prize1GHS) amountGHS = t.prize1GHS;
       else if(rankIndex === 1 && t.prize2GHS) amountGHS = t.prize2GHS;
       else if(rankIndex === 2 && t.prize3GHS) amountGHS = t.prize3GHS;
@@ -7641,6 +7694,7 @@ async function writeMatchAudit(matchId, decision, matchData, playerUid){
       opponent: matchData.opponent || '',
       challengeId: matchData.challengeId || null,
       tournamentId: matchData.tournamentId || null,
+      opponentResponse: String(matchData.opponentConfirmed === undefined ? 'unregistered' : matchData.opponentConfirmed),
       reviewedBy: currentUser ? currentUser.email : null,
       verificationProvider: 'manual',
       at: firebase.firestore.FieldValue.serverTimestamp()
@@ -7659,6 +7713,26 @@ async function reviewMatch(matchId, decision, userId, result){
     alert('This match was already ' + matchData.status + ' — no changes made, so stats can\'t be double-counted.');
     loadAdminQueue();
     return;
+  }
+
+  // Pairing check (tournaments): the bracket must pair these two players before a win can count.
+  if(decision === 'confirmed' && matchData.tournamentId && !matchData.challengeId){
+    const tSnap = await db.collection('tournaments').doc(matchData.tournamentId).get();
+    const pairedWith = vlMyBracketOpponent(tSnap.exists ? tSnap.data() : null, userId);
+    if(!pairedWith || (matchData.opponentUserId && pairedWith.uid !== matchData.opponentUserId)){
+      alert('The bracket does not pair these two players, so this result cannot be approved. Reject it instead.');
+      return;
+    }
+  }
+  // Response window: no approval while the opponent can still confirm or dispute the result.
+  if(decision === 'confirmed' && matchData.opponentConfirmed === 'pending'){
+    const createdMs = matchData.createdAt && matchData.createdAt.toMillis ? matchData.createdAt.toMillis() : 0;
+    const windowEnd = createdMs + MATCH_CONFIRM_WINDOW_HOURS * 3600000;
+    if(createdMs && Date.now() < windowEnd){
+      const hrsLeft = Math.ceil((windowEnd - Date.now()) / 3600000);
+      alert('The opponent has not responded yet. Wait about ' + hrsLeft + ' more hour(s) for them to confirm or dispute, then review it again.');
+      return;
+    }
   }
 
   // Structured dispute cool-off: if this match is mid-dispute, nudge the admin to wait for
@@ -9416,6 +9490,7 @@ function sendPushNotification(payload){
 const NOTIF_CATEGORY = {
   challenge_invite: 'challenges', challenge_accepted: 'challenges',
   dispute_filed: 'challenges', match_reviewed: 'challenges',
+  match_confirm_request: 'challenges', match_window_closed: 'challenges',
   payout_sent: 'payouts',
   bracket_ready: 'tournaments',
   tournament_reminder: 'tournaments',
@@ -9706,7 +9781,7 @@ async function loadTournaments(){
     if(runId !== tournamentsRunSeq) return;
     const isFull = t.maxParticipants && entryCount >= t.maxParticipants;
 
-    if(joined && isActive){
+    if(joined && isActive && vlMyBracketOpponent(t, currentUser && currentUser.uid)){
       const opt = document.createElement('option');
       opt.value = id;
       opt.textContent = t.name + ' (' + t.game + ')';
