@@ -563,6 +563,61 @@ async function handleProcessReferral({ request, env }) {
 const NETWORK_TO_BANK_CODE = { MTN: 'MTN', Vodafone: 'VOD', AirtelTigo: 'ATL' };
 const LOCK_MS = 120000;
 
+const PAYOUT_HOLD_MS = 24 * 3600000;
+const payoutTime = (v) => (v ? Date.parse(v) : 0);
+
+// Like firestoreQuery, but returns each matching document's fields as well as its name.
+async function payoutQueryDocs(base, token, collectionId, filters) {
+  const structuredQuery = { from: [{ collectionId }], limit: 300 };
+  structuredQuery.where = filters.length === 1
+    ? { fieldFilter: filters[0] }
+    : { compositeFilter: { op: 'AND', filters: filters.map(f => ({ fieldFilter: f })) } };
+  const r = await gfetch(`${base}:runQuery`, token, { method: 'POST', body: JSON.stringify({ structuredQuery }) });
+  if (!r.ok) throw new Error('Query failed: ' + JSON.stringify(r.data).slice(0, 300));
+  return (Array.isArray(r.data) ? r.data : []).filter(x => x.document)
+    .map(x => ({ name: x.document.name, data: fromFields(x.document.fields || {}) }));
+}
+
+// Fair-play gate for every payout. Returns a reason string to block, or null to allow.
+async function payoutBlockReason(base, token, collection, reqData, reqPath) {
+  const now = Date.now();
+
+  // One Mobile Money number, one account. Two accounts paying into the same wallet is blocked and flagged.
+  const number = reqData.momoNumber || reqData.number;
+  if (number) {
+    const [w, c] = await Promise.all([
+      payoutQueryDocs(base, token, 'withdrawalRequests', [DEL_EQ('momoNumber', number)]),
+      payoutQueryDocs(base, token, 'challengePayoutRequests', [DEL_EQ('number', number)])
+    ]);
+    const shared = [...w, ...c].some(x => x.data.userId && x.data.userId !== reqData.userId);
+    if (shared) {
+      await patchDoc(base, token, reqPath, { flagged: true, flagReason: 'Mobile Money number is also used by another account' });
+      return 'This Mobile Money number is also used by another account. The payout is blocked and flagged for review.';
+    }
+  }
+
+  // Challenge payouts wait 24 hours after the result is confirmed.
+  if (collection === 'challengePayoutRequests') {
+    const ch = await getDocObj(base, token, `challenges/${encodeURIComponent(reqData.challengeId)}`);
+    const chData = ch ? ch.data : {};
+    if (chData.payoutHold !== false) {
+      const done = payoutTime(chData.completedAt);
+      if (!done || now - done < PAYOUT_HOLD_MS) return 'This result is under review. Payouts open 24 hours after it is confirmed.';
+    }
+  }
+
+  // Tournament payouts need a confirmed win that is at least 24 hours old.
+  if (collection === 'withdrawalRequests' && reqData.tournamentId) {
+    const wins = await payoutQueryDocs(base, token, 'matches', [
+      DEL_EQ('userId', reqData.userId), DEL_EQ('tournamentId', reqData.tournamentId),
+      DEL_EQ('status', 'confirmed'), DEL_EQ('result', 'win')
+    ]);
+    const ok = wins.some(w => payoutTime(w.data.reviewedAt) > 0 && (w.data.payoutHold === false || now - payoutTime(w.data.reviewedAt) >= PAYOUT_HOLD_MS));
+    if (!ok) return 'This player has no admin-confirmed win in this tournament that is at least 24 hours old.';
+  }
+  return null;
+}
+
 async function handlePaystackTransfer({ request, env }) {
   if (request.method !== 'POST') return jsonRes({ error: 'Method not allowed' }, 405);
   const PAYSTACK_SECRET_KEY = env.PAYSTACK_SECRET_KEY;
@@ -594,6 +649,8 @@ async function handlePaystackTransfer({ request, env }) {
     const reqDoc = await getDocObj(base, token, reqPath);
     if (!reqDoc) return jsonRes({ error: 'Payout request not found.' }, 404);
     const reqData = reqDoc.data;
+    const blockReason = await payoutBlockReason(base, token, collection, reqData, reqPath);
+    if (blockReason) return jsonRes({ error: blockReason }, 409);
     if (reqData.status === 'paid') return jsonRes({ error: 'This request has already been paid.' }, 409);
     if (reqData.transferReference) {
       return jsonRes({ error: 'A Paystack transfer was already started for this request (status: ' + (reqData.paystackTransferStatus || 'unknown') + '). Check your Paystack dashboard instead of sending again.' }, 409);

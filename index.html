@@ -1664,6 +1664,7 @@ body.light-theme .card, body.light-theme .section-banner, body.light-theme .stat
 
   <!-- LEADERBOARD -->
   <section class="section active" id="view-leaderboard">
+    <div class="card" id="lastResultCard" style="display:none;border-color:var(--lime);"></div>
     <section class="hero">
       <div>
         <div class="hero-kicker">Vigileon League</div>
@@ -2008,7 +2009,9 @@ body.light-theme .card, body.light-theme .section-banner, body.light-theme .stat
       <ol>
         <li>Entry fees are <b>non-refundable</b> once paid.</li>
         <li>Screenshots must be <b>unedited and clearly show</b> both gamertags and the final score.</li>
-        <li>Submitting a <b>fake or edited screenshot</b> gets you disqualified from the tournament and removed from the leaderboard.</li>
+        <li>Submitting a <b>fake, edited, or AI-generated screenshot</b> is cheating. The result is removed, any winnings from it are forfeited, and the account is <b>banned</b>. Both players' screenshots are kept on record, and any payout can be held or cancelled if we find a problem.</li>
+        <li>Results both players agree to are paid out right away. Results the opponent did not agree to, or that look suspicious, are <b>held for review for 24 hours</b>. High-stake matches need both players' screenshots before the result counts.</li>
+        <li>One Mobile Money number belongs to one account. A payout to a number used by another account is <b>blocked</b> and reviewed.</li>
         <li>Prizes are <b>fixed amounts</b> announced before the tournament starts — they are not a pooled bet between players.</li>
         <li>The admin's decision on any disputed or rejected result is <b>final</b>.</li>
       </ol>
@@ -4833,12 +4836,72 @@ function vlMyBracketOpponent(t, uid){
   }
   return null;
 }
+const HIGH_STAKE_GHS = 50;      // matches at or above this stake need both players' screenshots
+const PAYOUT_HOLD_HOURS = 24;   // a confirmed win can't be requested for payout until this many hours old
+const matchOpponentProofCache = {};
+
+// Compress a picked image the same way the report upload does, for the opponent's own proof.
+function vlCompressImage(file){
+  return new Promise((resolve, reject)=>{
+    const reader = new FileReader();
+    reader.onerror = ()=> reject(new Error('Could not read that file.'));
+    reader.onload = (ev)=>{
+      const img = new Image();
+      img.onload = ()=>{
+        const canvas = document.createElement('canvas');
+        const scale = Math.min(1, 700 / img.width);
+        canvas.width = img.width * scale;
+        canvas.height = img.height * scale;
+        canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL('image/jpeg', 0.6));
+      };
+      img.onerror = ()=> reject(new Error('That file is not an image.'));
+      img.src = ev.target.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+// High-stake matches: the opponent agrees by attaching their own screenshot of the result.
+function vlAgreeWithProof(matchId){
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = 'image/*';
+  input.onchange = async ()=>{
+    const file = input.files && input.files[0];
+    if(!file) return;
+    try{
+      const dataUrl = await vlCompressImage(file);
+      await db.collection('matches').doc(matchId).update({
+        opponentConfirmed: true,
+        opponentRespondedAt: firebase.firestore.FieldValue.serverTimestamp(),
+        opponentScreenshot: dataUrl
+      });
+      loadConfirmations();
+    }catch(err){
+      alert('Could not send your proof: ' + err.message);
+    }
+  };
+  input.click();
+}
+
+// True when this Mobile Money number is on a payout request from a different account.
+async function vlMomoSharedWith(number, uid){
+  if(!number) return false;
+  const [a, b] = await Promise.all([
+    db.collection('withdrawalRequests').where('momoNumber','==',number).get(),
+    db.collection('challengePayoutRequests').where('number','==',number).get()
+  ]);
+  return [...a.docs, ...b.docs].some(d => d.data().userId && d.data().userId !== uid);
+}
+
 async function vlHasConfirmedWin(uid, tournamentId){
   if(!uid || !tournamentId) return false;
   const snap = await db.collection('matches')
     .where('userId','==',uid).where('tournamentId','==',tournamentId)
-    .where('status','==','confirmed').where('result','==','win').limit(1).get();
-  return !snap.empty;
+    .where('status','==','confirmed').where('result','==','win').get();
+  const cutoff = Date.now() - PAYOUT_HOLD_HOURS * 3600000;
+  return snap.docs.some(d => { const x = d.data(); const t = x.reviewedAt; if(!t || !t.toMillis) return false; return x.payoutHold === false || t.toMillis() <= cutoff; });
 }
 
 /* ---------------- REPORT MATCH SUBMIT ---------------- */
@@ -4890,6 +4953,7 @@ document.getElementById('reportForm').addEventListener('submit', async (e)=>{
     // Look up whether the opponent's gamertag belongs to a registered user, so they can confirm the result
     let opponentUserId = null;
     let opponentConfirmed = 'unregistered'; // 'unregistered' | 'pending' | true | false
+    let highStakeMatch = false;
     let cData = null;
 
     if(tournamentIdVal && !challengeIdVal){
@@ -4920,6 +4984,7 @@ document.getElementById('reportForm').addEventListener('submit', async (e)=>{
       opponentUserId = amChallenger ? cData.opponentId : cData.challengerId;
       opponentVal = amChallenger ? cData.opponentGamertag : cData.challengerGamertag;
       opponentConfirmed = 'pending';
+      highStakeMatch = (Number(cData.stakeGHS) || 0) >= HIGH_STAKE_GHS;
     } else if(opponentVal){
       const oppSnap = await db.collection('publicProfiles').where('gamertag','==',opponentVal).limit(1).get();
       if(!oppSnap.empty){
@@ -5002,6 +5067,7 @@ document.getElementById('reportForm').addEventListener('submit', async (e)=>{
       opponent: opponentVal,
       opponentUserId: opponentUserId,
       opponentConfirmed: opponentConfirmed,
+      highStake: highStakeMatch,
       result: resultVal,
       scoreline: document.getElementById('rScoreline').value.trim(),
       screenshot: screenshotDataUrl,
@@ -5570,7 +5636,7 @@ async function loadConfirmations(){
   if(docs.length === 0){ empty.style.display = 'block'; return; }
 
   docs.forEach(({id, data:m})=>{
-    matchScreenshotsCache[id] = m.screenshot;
+    matchScreenshotsCache[id] = m.screenshot; matchOpponentProofCache[id] = m.opponentScreenshot || null;
     matchVideosCache[id] = m.videoProofUrl;
     const theirClaim = m.result === 'win' ? 'beat you' : 'lost to you';
     const card = document.createElement('div');
@@ -5584,7 +5650,7 @@ async function loadConfirmations(){
       <img src="${m.screenshot}" class="confirm-proof-img" onclick="showImageModal('${id}')">
       ${m.videoProofUrl ? `<a href="${m.videoProofUrl}" target="_blank" rel="noopener" class="ghost" style="display:block;text-align:center;margin:8px 0;text-decoration:none;">▶ View video evidence</a>` : ''}
       <div style="display:flex;gap:8px;">
-        <button class="approve" onclick="confirmMatchResult('${id}', true)">Yes, that's correct</button>
+        ${m.highStake ? `<button class="approve" onclick="vlAgreeWithProof('${id}')">Yes, and attach my screenshot</button>` : `<button class="approve" onclick="confirmMatchResult('${id}', true)">Yes, that's correct</button>`}
         <button class="reject" onclick="openDisputeModal('${id}')">Dispute this</button>
       </div>
     `;
@@ -6855,7 +6921,7 @@ document.getElementById('wdSubmitBtn').addEventListener('click', async ()=>{
 
     if(!(await vlHasConfirmedWin(currentUser.uid, tournamentId))){
       msg.classList.add('show','error');
-      msg.textContent = 'You need at least one admin-confirmed win in this tournament before you can request a payout.';
+      msg.textContent = 'You need an admin-confirmed win in this tournament that is at least 24 hours old before you can request a payout.';
       return;
     }
 
@@ -6986,6 +7052,10 @@ async function markWithdrawalPaid(id){
   if(!(await vlConfirm('Confirm you have already sent this payment via Mobile Money?'))) return;
   const doc = await db.collection('withdrawalRequests').doc(id).get();
   const w = doc.data() || {};
+  if(await vlMomoSharedWith(w.momoNumber, w.userId)){
+    alert('This Mobile Money number is also used by another account. Do not pay it. Reject this request instead.');
+    return;
+  }
   // Same rule as Paystack: a tournament payout needs an admin-confirmed win in that tournament.
   if(w.tournamentId && !(await vlHasConfirmedWin(w.userId, w.tournamentId))){
     alert('This player has no admin-confirmed win in this tournament, so this payout cannot be marked as paid.');
@@ -7464,7 +7534,7 @@ async function loadAdminQueue(){
 
   if(challengeDocs.length === 0){ challengeEmpty.style.display='block'; }
   for(const {id, data:m} of challengeDocs){
-    matchScreenshotsCache[id] = m.screenshot;
+    matchScreenshotsCache[id] = m.screenshot; matchOpponentProofCache[id] = m.opponentScreenshot || null;
     matchVideosCache[id] = m.videoProofUrl;
     let stakeGHS = '';
     const cDoc = await db.collection('challenges').doc(m.challengeId).get();
@@ -7488,7 +7558,7 @@ async function loadAdminQueue(){
 
   if(regularDocs.length === 0){ empty.style.display='block'; }
   regularDocs.forEach(({id, data:m})=>{
-    matchScreenshotsCache[id] = m.screenshot;
+    matchScreenshotsCache[id] = m.screenshot; matchOpponentProofCache[id] = m.opponentScreenshot || null;
     matchVideosCache[id] = m.videoProofUrl;
     body.innerHTML += `<tr>
       <td>${escapeHtml(m.userEmail)}${dupeNote(id)}</td>
@@ -7509,7 +7579,7 @@ async function loadAdminQueue(){
 
   if(squadDocs.length === 0){ squadEmpty.style.display='block'; }
   squadDocs.forEach(({id, data:m})=>{
-    matchScreenshotsCache[id] = m.screenshot;
+    matchScreenshotsCache[id] = m.screenshot; matchOpponentProofCache[id] = m.opponentScreenshot || null;
     matchVideosCache[id] = m.videoProofUrl;
     const tName = (tournamentsCache[m.tournamentId] && tournamentsCache[m.tournamentId].name) || 'Squad tournament';
     squadBody.innerHTML += `<tr>
@@ -7740,6 +7810,24 @@ async function reviewMatch(matchId, decision, userId, result){
     }
   }
 
+  // Payout hold. A result both players agreed to pays out right away, unless the admin types HOLD
+  // because it looks fake or edited. A result the opponent did not agree to always waits 24 hours.
+  let payoutHold = false;
+  if(decision === 'confirmed'){
+    payoutHold = matchData.opponentConfirmed !== true;
+    if(!payoutHold){
+      const answer = await vlPrompt('Leave blank to pay out right away. Type HOLD to hold the payout for 24 hours of review (use this if the screenshot looks fake or edited).');
+      if(answer === null) return; // admin cancelled: nothing is approved
+      payoutHold = answer.trim().toUpperCase() === 'HOLD';
+    }
+  }
+
+  // High-stake matches need the opponent's own screenshot before the admin can approve.
+  if(decision === 'confirmed' && matchData.highStake && !matchData.opponentScreenshot){
+    alert('This is a high-stake match. Approve it only after the opponent attaches their own screenshot. Otherwise reject it.');
+    return;
+  }
+
   // Structured dispute cool-off: if this match is mid-dispute, nudge the admin to wait for
   // the cool-off window so both sides have had their fair chance to add evidence — but never
   // hard-block a decision, since some cases genuinely need a quick call.
@@ -7830,7 +7918,7 @@ async function reviewMatch(matchId, decision, userId, result){
     }
   }
 
-  await db.collection('matches').doc(matchId).update({status: decision, reviewedAt: firebase.firestore.FieldValue.serverTimestamp()});
+  await db.collection('matches').doc(matchId).update({status: decision, reviewedAt: firebase.firestore.FieldValue.serverTimestamp(), payoutHold: decision === 'confirmed' ? payoutHold : false});
   // Clear any other pending report from this player for the same challenge or tournament match.
   try{
     const key = reportKey(matchData);
@@ -7854,7 +7942,7 @@ async function reviewMatch(matchId, decision, userId, result){
     url: '/#profile'
   });
   if(decision === 'confirmed' && matchData.challengeId){
-    await completeChallenge(matchData);
+    await completeChallenge(matchData, payoutHold);
   }
   if(decision === 'confirmed' && matchData.tournamentId && !matchData.challengeId){
     await advanceBracketFromMatch(matchData);
@@ -7871,7 +7959,7 @@ async function reviewMatch(matchId, decision, userId, result){
 // Settles a 1v1 challenge once its reported match is confirmed by the admin: figures out who won,
 // computes the payout (pot minus the platform fee), and marks the challenge completed so the
 // winner can request their payout. Safe to call more than once — it no-ops if already settled.
-async function completeChallenge(matchData){
+async function completeChallenge(matchData, payoutHold = true){
   try{
     const challengeRef = db.collection('challenges').doc(matchData.challengeId);
     const cDoc = await challengeRef.get();
@@ -7889,6 +7977,7 @@ async function completeChallenge(matchData){
       winnerId: winnerId,
       loserId: loserId,
       payoutAmountGHS: payoutAmountGHS,
+      payoutHold: payoutHold,
       platformFeeGHS: platformFeeGHS,
       completedAt: firebase.firestore.FieldValue.serverTimestamp(),
       payoutRequested: false,
@@ -7911,7 +8000,86 @@ document.getElementById('gameFilterTabs').addEventListener('click', (e)=>{
 let lastLoadedPlayers = [];
 let playerSearchQuery = '';
 
+/* ---------------- LAST RESULT CARD (what happens right after a confirmed match) ----------------
+   Shows the player's newest confirmed result from the last 7 days, their standing in that
+   tournament (if any), and one-tap rematch or tournaments. Dismissing it is remembered on this device. */
+const VL_RESULT_SEEN_KEY = 'vlSeenResultId';
+function vlGetSeenResultId(){ try{ return localStorage.getItem(VL_RESULT_SEEN_KEY) || ''; }catch(e){ return ''; } }
+function vlSetSeenResultId(id){ try{ localStorage.setItem(VL_RESULT_SEEN_KEY, id); }catch(e){} }
+
+function vlStartRematch(game, opponent){
+  showView('challenges');
+  setSelectedGame('chGame', game);
+  document.getElementById('chOpponent').value = opponent || '';
+  document.getElementById('chStake').focus();
+}
+
+async function loadLastResultCard(){
+  const card = document.getElementById('lastResultCard');
+  if(!card) return;
+  card.style.display = 'none';
+  card.innerHTML = '';
+  if(!currentUser) return;
+  try{
+    const snap = await db.collection('matches')
+      .where('userId','==',currentUser.uid).where('status','==','confirmed').limit(30).get();
+    let latest = null;
+    snap.forEach(d=>{
+      const x = d.data();
+      const t = x.reviewedAt && x.reviewedAt.toMillis ? x.reviewedAt.toMillis() : 0;
+      if(!latest || t > latest.t) latest = {id: d.id, t: t, x: x};
+    });
+    if(!latest || !latest.t || Date.now() - latest.t > 7*86400000) return;
+    if(vlGetSeenResultId() === latest.id) return;
+
+    const x = latest.x;
+    const won = x.result === 'win';
+    let tournamentName = '';
+    let standingLine = '';
+    if(x.tournamentId){
+      const tDoc = await db.collection('tournaments').doc(x.tournamentId).get();
+      tournamentName = tDoc.exists ? (tDoc.data().name || '') : '';
+      const rows = await getTournamentStandingsRows(x.tournamentId);
+      const idx = rows.findIndex(r => r.uid === currentUser.uid);
+      if(idx !== -1){
+        const r = rows[idx];
+        standingLine = '<div style="font-size:14px;margin-top:6px;">#' + (idx+1) + ' of ' + rows.length + ' in ' + escapeHtml(tournamentName) + ' · ' + r.wins + 'W ' + r.losses + 'L</div>';
+      }
+    }
+    const pointsLine = won ? '+3 points' : 'No points for this one';
+    const opp = x.opponent || 'your opponent';
+
+    card.innerHTML =
+      '<div style="font-size:11px;letter-spacing:1px;text-transform:uppercase;color:var(--muted);">Result confirmed</div>' +
+      '<div style="font-weight:800;font-size:18px;margin-top:4px;">' + (won ? 'You won' : 'You lost') + ' vs ' + escapeHtml(opp) + '</div>' +
+      '<div style="font-size:13px;color:var(--muted);margin-top:2px;">' + escapeHtml(x.game || '') + ' · ' + pointsLine + '</div>' +
+      standingLine +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;">' +
+        '<button class="primary" id="lrRematchBtn" style="width:auto;margin:0;">Challenge ' + escapeHtml(opp) + ' to a rematch</button>' +
+        '<button class="ghost" id="lrTournamentsBtn" style="width:auto;margin:0;">See tournaments</button>' +
+        '<button class="ghost" id="lrDismissBtn" style="width:auto;margin:0;">Dismiss</button>' +
+      '</div>';
+    card.style.display = 'block';
+
+    document.getElementById('lrRematchBtn').addEventListener('click', ()=>{
+      vlSetSeenResultId(latest.id);
+      vlStartRematch(x.game, x.opponent);
+    });
+    document.getElementById('lrTournamentsBtn').addEventListener('click', ()=>{
+      vlSetSeenResultId(latest.id);
+      showView('tournaments');
+    });
+    document.getElementById('lrDismissBtn').addEventListener('click', ()=>{
+      vlSetSeenResultId(latest.id);
+      card.style.display = 'none';
+    });
+  }catch(err){
+    console.log('Last result card (non-blocking):', err);
+  }
+}
+
 async function loadLeaderboard(){
+  loadLastResultCard();
   const body = document.getElementById('leaderboardBody');
   const empty = document.getElementById('leaderboardEmpty');
   const loading = document.getElementById('leaderboardLoading');
@@ -8427,6 +8595,21 @@ function showImageModal(matchId){
   const dataUrl = matchScreenshotsCache[matchId];
   if(!dataUrl) return;
   document.getElementById('imageModalImg').src = dataUrl;
+  const oppProof = matchOpponentProofCache[matchId];
+  let oppImg = document.getElementById('imageModalOppImg');
+  if(oppProof){
+    if(!oppImg){
+      oppImg = document.createElement('img');
+      oppImg.id = 'imageModalOppImg';
+      oppImg.alt = "Opponent's screenshot";
+      oppImg.style.cssText = 'display:block;max-width:100%;margin-top:12px;border-radius:8px;';
+      document.getElementById('imageModalImg').insertAdjacentElement('afterend', oppImg);
+    }
+    oppImg.src = oppProof;
+    oppImg.style.display = 'block';
+  } else if(oppImg){
+    oppImg.style.display = 'none';
+  }
   const videoLink = document.getElementById('imageModalVideoLink');
   const videoUrl = matchVideosCache[matchId];
   if(videoUrl){
@@ -12977,6 +13160,11 @@ document.getElementById('cwdSubmitBtn').addEventListener('click', async ()=>{
       loadChallenges();
       return;
     }
+    const doneMs = c.completedAt && c.completedAt.toMillis ? c.completedAt.toMillis() : 0;
+    if(c.payoutHold !== false && (!doneMs || Date.now() - doneMs < PAYOUT_HOLD_HOURS * 3600000)){
+      msg.classList.add('show','error'); msg.textContent = 'This result is under review. Payouts open 24 hours after it is confirmed. Please try again later.';
+      return;
+    }
     if(c.payoutRequested){
       msg.classList.add('show','error'); msg.textContent = 'A payout has already been requested for this challenge.';
       loadChallenges();
@@ -13081,6 +13269,16 @@ async function markChallengeWithdrawalPaid(requestId, challengeId){
   try{
     const doc = await db.collection('challengePayoutRequests').doc(requestId).get();
     const w = doc.data() || {};
+    if(await vlMomoSharedWith(w.number, w.userId)){
+      alert('This Mobile Money number is also used by another account. Do not pay it. Reject this request instead.');
+      return;
+    }
+    const chDoc = await db.collection('challenges').doc(w.challengeId).get();
+    const doneMs = chDoc.exists && chDoc.data().completedAt ? chDoc.data().completedAt.toMillis() : 0;
+    if(((chDoc.data()||{}).payoutHold !== false) && (!doneMs || Date.now() - doneMs < PAYOUT_HOLD_HOURS * 3600000)){
+      alert('This result is under review. Payouts open 24 hours after it is confirmed.');
+      return;
+    }
     await db.collection('challengePayoutRequests').doc(requestId).update({
       status: 'paid', paidAt: firebase.firestore.FieldValue.serverTimestamp(), payoutMethod: 'manual'
     });
