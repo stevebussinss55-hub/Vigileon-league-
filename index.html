@@ -16021,7 +16021,9 @@ function vlMountChallengeSchedule(challengeId){
     var chip = t.closest('[data-game-filter]');
     if (chip) { feedGame = chip.getAttribute('data-game-filter'); renderFeed(); return; }
     var watchBtn = t.closest('[data-watch]');
-    if (watchBtn) { vlhOpenWatch(watchBtn); return; }
+    if (watchBtn) { vlhPlayInline(watchBtn); return; }
+    var fullBtn = t.closest('[data-watch-full]');
+    if (fullBtn) { vlhOpenWatch(fullBtn); return; }
     var act = t.closest('[data-act]');
     if (act) { await review(act); return; }
   });
@@ -16076,11 +16078,46 @@ function vlMountChallengeSchedule(challengeId){
       subEl.textContent = (err && err.message) || 'This clip could not be loaded.';
     });
   }
+  // Plays the clip inside its feed card. Tapping the thumbnail starts it right there;
+  // "Full screen" still opens the big player.
+  function vlhPlayInline(thumb){
+    var user = currentUser || (typeof auth !== 'undefined' && auth ? auth.currentUser : null);
+    if(!user){ showAuthCard(); return; }
+    var card = thumb.closest('.vlh-card');
+    if(!card) return;
+    var existing = card.querySelector('.vlh-inline');
+    if(existing){ var ev = existing.querySelector('video'); if(ev){ ev.play().catch(function(){}); } return; }
+    var id = thumb.getAttribute('data-watch');
+    thumb.style.display = 'none';
+    var box = document.createElement('div');
+    box.className = 'vlh-inline';
+    box.style.cssText = 'position:relative;width:100%;aspect-ratio:4/5;background:#000;overflow:hidden;';
+    box.innerHTML = '<video controls playsinline preload="auto" style="position:absolute;inset:0;width:100%;height:100%;background:#000;"></video>' +
+      '<p class="vlh-inline-msg" style="position:absolute;left:0;right:0;bottom:12px;margin:0;text-align:center;color:#fff;font-size:13px;text-shadow:0 1px 2px #000;">Loading clip…</p>';
+    thumb.insertAdjacentElement('afterend', box);
+    var v = box.querySelector('video');
+    var msg = box.querySelector('.vlh-inline-msg');
+    user.getIdToken().then(function(t){
+      return fetch('/api/highlight-video?id=' + encodeURIComponent(id), { headers: { 'Authorization': 'Bearer ' + t } });
+    }).then(function(r){
+      if(!r.ok) throw new Error(r.status === 401 ? 'Sign in to watch this highlight.' : 'This clip could not be loaded. Please try again.');
+      return r.blob();
+    }).then(function(blob){
+      if(!box.isConnected) return;
+      v.src = URL.createObjectURL(blob);
+      msg.remove();
+      v.play().catch(function(){});
+    }).catch(function(err){
+      if(!box.isConnected) return;
+      msg.textContent = (err && err.message) || 'This clip could not be loaded.';
+    });
+  }
+
   function vlhOpenWatch(btn){
     var card = btn.closest('.vlh-card');
     var title = card ? ((card.querySelector('.vlh-card-title') || {}).textContent || '') : '';
     var sub = card ? ((card.querySelector('.vlh-sub') || {}).textContent || '') : '';
-    vlhPlayClip(btn.getAttribute('data-watch'), title, sub);
+    vlhPlayClip(btn.getAttribute('data-watch') || btn.getAttribute('data-watch-full'), title, sub);
   }
   // Share links look like /#clip=<id>. Open the clip for signed-in players only.
   function vlhLoadClipLink(id){
@@ -16116,7 +16153,8 @@ function vlMountChallengeSchedule(challengeId){
     var tags = d.reported ? '<span class="vlh-tag vlh-tag-warn">Reported' + (d.reportReason ? ': ' + esc(d.reportReason) : '') + '</span>' : '';
     var acts = '';
     if (mode === 'feed') {
-      acts = '<button type="button" class="ghost vlh-small" data-share="' + esc(id) + '">Share</button>';
+      acts = '<button type="button" class="ghost vlh-small" data-watch-full="' + esc(id) + '">Full screen</button>' +
+             '<button type="button" class="ghost vlh-small" data-share="' + esc(id) + '">Share</button>';
       if (uid() && d.uid !== uid()) {
         acts += '<button type="button" class="ghost vlh-small" data-report="' + esc(id) + '">Report</button>' +
           '<div class="vlh-reportbox" hidden><input type="text" maxlength="200" placeholder="Why? (optional)">' +
