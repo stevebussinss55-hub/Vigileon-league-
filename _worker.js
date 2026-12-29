@@ -582,6 +582,12 @@ async function payoutQueryDocs(base, token, collectionId, filters) {
 async function payoutBlockReason(base, token, collection, reqData, reqPath) {
   const now = Date.now();
 
+  // Payouts are Ghana-only for now. The player's country must be set to GH on their account.
+  const owner = await getDocObj(base, token, `users/${encodeURIComponent(reqData.userId)}`);
+  if (!owner || owner.data.country !== 'GH') {
+    return 'Payouts are only available to Ghana players for now.';
+  }
+
   // One Mobile Money number, one account. Two accounts paying into the same wallet is blocked and flagged.
   const number = reqData.momoNumber || reqData.number;
   if (number) {

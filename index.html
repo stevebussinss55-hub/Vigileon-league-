@@ -2611,6 +2611,14 @@ body.light-theme .card, body.light-theme .section-banner, body.light-theme .stat
         <button class="ghost" id="setPasswordBtn" style="margin-top:10px;">Save password</button>
         <div class="msg" id="setPasswordMsg"></div>
       </div>
+      <label for="profileCountry" style="display:block;margin-top:12px;">Country</label>
+      <select id="profileCountry">
+        <option value="">Choose your country</option>
+        <option value="GH">Ghana</option>
+        <option value="NG">Nigeria</option>
+        <option value="OTHER">Other</option>
+      </select>
+      <p style="font-size:12px;color:var(--muted);margin:4px 0 0;">Paid tournaments, challenges, top-ups and payouts are available in Ghana for now.</p>
       <button class="ghost" id="saveProfileCustomizationBtn" style="margin-top:10px;">Save profile</button>
       <div class="msg" id="profileCustomizationMsg"></div>
       <div class="msg" id="avatarUploadMsg"></div>
@@ -3877,7 +3885,8 @@ async function loadWalletPage(){
   }
 }
 
-document.getElementById('walletTopUpBtn').addEventListener('click', ()=>{
+document.getElementById('walletTopUpBtn').addEventListener('click', async ()=>{
+  if(!(await vlRequireMoneyAccess(currentUser && currentUser.uid, 'you'))) return;
   const msg = document.getElementById('walletTopUpMsg');
   msg.className = 'msg';
   if(!currentUser){ msg.classList.add('show','error'); msg.textContent = 'Sign in first.'; return; }
@@ -4821,6 +4830,31 @@ async function hashScreenshot(dataUrl){
   return Array.from(new Uint8Array(digest)).map(b=> b.toString(16).padStart(2,'0')).join('');
 }
 
+/* ---------------- COUNTRY GATE ----------------
+   Money features (paid entries, challenges with a stake, top-ups, payouts) are for Ghana players
+   only for now. The country is stored on the player's users record. */
+const VL_MONEY_COUNTRY = 'GH';
+async function vlCountryStatus(uid){
+  if(!uid) return 'unset';
+  const snap = await db.collection('users').doc(uid).get();
+  const c = snap.exists ? snap.data().country : null;
+  if(!c) return 'unset';
+  return c === VL_MONEY_COUNTRY ? 'ok' : 'blocked';
+}
+// Returns true when this player may use money features. Explains why not otherwise.
+async function vlRequireMoneyAccess(uid, who){
+  const s = await vlCountryStatus(uid);
+  if(s === 'ok') return true;
+  if(who === 'opponent'){
+    alert('Your opponent is not eligible for paid play yet, so this cannot go ahead.');
+    return false;
+  }
+  alert(s === 'unset'
+    ? 'Set your country in your profile first. Money features need it.'
+    : 'Paid tournaments, challenges, top-ups and payouts are only available to Ghana players for now.');
+  return false;
+}
+
 /* ---------------- TOURNAMENT PAIRING + WIN CHECKS ----------------
    A tournament match can only be reported against the opponent the bracket actually pairs you
    with, and a payout needs at least one admin-confirmed win in that tournament. */
@@ -5486,6 +5520,8 @@ async function loadGamertag(){
   const hint = document.getElementById('gamertagCooldownHint');
   if(doc.exists){
     document.getElementById('gamertagInput').value = doc.data().gamertag || '';
+    const pc = document.getElementById('profileCountry');
+    if(pc) pc.value = doc.data().country || '';
     myCurrentGamertag = doc.data().gamertag || '';
     myGamertagUpdatedAt = doc.data().gamertagUpdatedAt || null;
   }
@@ -6897,6 +6933,7 @@ async function loadWithdrawalTournamentOptions(){
 }
 
 document.getElementById('wdSubmitBtn').addEventListener('click', async ()=>{
+  if(!(await vlRequireMoneyAccess(currentUser && currentUser.uid, 'you'))) return;
   const msg = document.getElementById('wdMsg');
   msg.className='msg';
   const tournamentId = document.getElementById('wdTournament').value;
@@ -10401,6 +10438,7 @@ async function joinTournament(tournamentId, feeGHS, tournamentName){
 async function joinTournamentOnce(tournamentId, feeGHS, tournamentName){
   if(window.PLAY_MODE && parseFloat(feeGHS) > 0){ alert('Paid tournaments are not available in this app.'); return; }
   if(!currentUser){ alert('Sign in first to join a tournament.'); return; }
+  if(parseFloat(feeGHS) > 0 && !(await vlRequireMoneyAccess(currentUser.uid, 'you'))) return;
   const alreadySnap = await db.collection('tournamentEntries').where('tournamentId','==',tournamentId).where('userId','==',currentUser.uid).limit(1).get();
   if(!alreadySnap.empty){ alert("You've already joined this tournament."); loadTournaments(); return; }
   if(!PAYSTACK_PUBLIC_KEY || PAYSTACK_PUBLIC_KEY.indexOf('YOUR_PUBLIC_KEY') !== -1){
@@ -11020,6 +11058,10 @@ document.getElementById('sendChallengeBtn').addEventListener('click', async ()=>
 });
 
 async function createChallengeDoc({game, opponentId, opponentGamertag, opponentEmail, myGamertag, stake, reference, isTestChallenge}){
+  if(parseFloat(stake) > 0){
+    if(!(await vlRequireMoneyAccess(currentUser && currentUser.uid, 'you'))) throw new Error('Paid play is not available in your country yet.');
+    if(opponentId && !(await vlRequireMoneyAccess(opponentId, 'opponent'))) throw new Error('Your opponent is not eligible for paid play yet.');
+  }
   const msg = document.getElementById('createChallengeMsg');
   const btn = document.getElementById('sendChallengeBtn');
   try{
@@ -11260,6 +11302,7 @@ async function runChallengeAction(challengeId, btn, action){
 }
 
 async function acceptChallenge(challengeId, stakeGHS, isTestChallenge){
+  if(parseFloat(stakeGHS) > 0 && !(await vlRequireMoneyAccess(currentUser && currentUser.uid, 'you'))) return;
   // Test challenges (only ever created via the admin-only test toggle) skip payment for
   // BOTH sides — whoever accepts one doesn't pay either, since the whole thing is a
   // deliberate free run to check the challenge flow, not a real money match.
@@ -13134,6 +13177,7 @@ document.getElementById('inboxCloseBtn').addEventListener('click', ()=>{
 
 /* ---------------- 1v1 CHALLENGE PAYOUT REQUEST (player side) ---------------- */
 document.getElementById('cwdSubmitBtn').addEventListener('click', async ()=>{
+  if(!(await vlRequireMoneyAccess(currentUser && currentUser.uid, 'you'))) return;
   const msg = document.getElementById('cwdMsg');
   msg.className = 'msg';
   if(!currentUser){ msg.classList.add('show','error'); msg.textContent = 'Sign in first.'; return; }
@@ -16564,6 +16608,19 @@ function vlMountChallengeSchedule(challengeId){
     }finally{
       cleanBtn.disabled = false; cleanBtn.textContent = label;
     }
+  });
+})();
+</script>
+<script id="vl-country-js">
+(function(){
+  var sel = document.getElementById('profileCountry');
+  if(!sel) return;
+  sel.addEventListener('change', function(){
+    var u = firebase.auth().currentUser;
+    if(!u) return;
+    firebase.firestore().collection('users').doc(u.uid).set({ country: sel.value || null }, { merge: true })
+      .then(function(){ alert('Country saved.'); })
+      .catch(function(err){ alert('Could not save your country: ' + ((err && err.message) || err)); });
   });
 })();
 </script>
