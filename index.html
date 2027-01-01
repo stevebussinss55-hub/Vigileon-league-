@@ -1249,8 +1249,23 @@ body.light-theme .card, body.light-theme .section-banner, body.light-theme .stat
 .vl-sched-btn:focus-visible,.vl-sched-input:focus-visible{outline:2px solid var(--cyan,#34E6D8);outline-offset:2px;}
 .vl-sched-hint{font-size:11px;color:var(--muted,#8A96A8);margin-top:6px;}
 </style>
+<style id="vl-festive-css">
+/* New Year look. To remove it, delete this style block, the banner div and the festive script right after <body>. */
+body.vl-festive-on header{border-bottom:2px solid;border-image:linear-gradient(90deg,#C8102E,#FFD36B,#1B7A3E) 1;}
+.vl-festive-banner{display:flex;align-items:center;justify-content:center;gap:8px;padding:8px 16px;font:600 13px/1.3 'Inter',sans-serif;color:#0B0F14;background:linear-gradient(90deg,#FFD36B,#C8FF3D,#FFD36B);text-align:center;}
+.vl-festive-banner[hidden]{display:none;}
+</style>
 </head>
 <body>
+<div class="vl-festive-banner" id="vlFestiveBanner" hidden>Happy New Year from Vigileon League. Play well, play fair.</div>
+<script>
+  // New Year look switch. Set to false to turn it off.
+  const VL_FESTIVE_ON = true;
+  if (VL_FESTIVE_ON) {
+    document.body.classList.add('vl-festive-on');
+    document.getElementById('vlFestiveBanner').hidden = false;
+  }
+</script>
 <script>
   // Applied inline, immediately, before the rest of the page paints — this is what prevents
   // a brief flash of dark mode for someone who has light mode saved (and vice versa).
